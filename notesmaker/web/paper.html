@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>%%KIND%%: %%TITLE_TEXT%%</title>
+<style>%%LOOK%%
+main{max-width:50rem;margin:0 auto;padding:1.5rem}
+.top{text-align:center}.top p{margin:0}.top h1{margin:.25rem 0 1rem;font-size:1.6rem}
+.facts,article h2{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 1rem}.facts{font-weight:600;border-bottom:2px solid currentColor;padding-bottom:.5rem}
+article{margin:1.5rem 0}article h2{font-size:1.1rem;margin:0 0 .4rem;break-after:avoid}
+@media print{.noprint{display:none}main{max-width:none;padding:0}article{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+%%BRAND%%<div class="top"><p>%%KIND%%</p><h1>%%TITLE%%</h1></div>
+<p class="facts">%%FACTS%%</p>
+<p class="noprint"><button type="button" id="print">Print</button></p>
+%%BODY%%
+<footer>%%NOTE%%Created by NRVL Apps</footer>
+</main>
+<script>
+document.getElementById('print').onclick = () => print();
+document.querySelectorAll('.copy').forEach(b => { b.onclick = async () => { try { await navigator.clipboard.writeText(b.closest('figure').querySelector('code').textContent); b.textContent = 'Copied'; } catch { b.textContent = 'Copy failed'; } setTimeout(() => { b.textContent = 'Copy'; }, 1500); }; });
+</script>
+</body></html>

@@ -293,7 +293,7 @@ def test_long_input_is_split_and_kept():
 
 def test_cancel_stops_the_ai_process(monkeypatch):
     import threading, time
-    monkeypatch.setattr(gen, "command", lambda p, t: ["/bin/sleep", "60"])
+    monkeypatch.setattr(gen, "command", lambda p, t, schema: ["/bin/sleep", "60"])
     stop = threading.Event()
     threading.Timer(0.5, stop.set).start()
     start = time.monotonic()
@@ -578,3 +578,71 @@ def test_one_section_is_written_again(tmp_path):
     pipeline.change(res, "save", {"title": "T", "sections": fixed})
     last = pipeline.load_notes(res["folder"])
     assert not any("146" in w for w in last["warnings"]) and "unclear" not in last["sections"][0]["blocks"][0]["steps"][0]["text"]
+
+
+# ---------- question paper and notebook ----------
+
+def question(**more):
+    return {"topic": "Slide", "level": "easy", "marks": 5, "question": "Find \\( k \\) for 50% & more.\n(a) one [2]\n(b) two [3]", "code": "x = {1: 'a_b'}  # \\(", "table": {"header": ["Shop"], "rows": [["A & B"]]},
+            "options": [], "answer": "SECRET answer", "points": [{"text": "SECRET step", "latex": r"12 \times 12 = 144", "marks": 5}], **more}
+
+
+def answers(*replies):
+    left, prompts = list(replies), []
+
+    def call(provider, prompt, cancel, tick, schema):
+        prompts.append(prompt)
+        return left.pop(0)
+    return call, prompts
+
+
+def test_paper_is_checked_and_hides_its_answers(tmp_path):
+    src = read("kmeans.pptx", tmp_path)
+    res = pipeline.build(gen.generate([src], "fake", call=fake_ai()), ("tex", "html"), tmp_path / "out", src.image_dir)
+    choice = question(marks=5, options=["(a) Yes", "(b) No"], answer="(b) No", points=[{"text": "SECRET", "latex": "", "marks": 5}])
+    bad = {"questions": [question(), question(points=[{"text": "x", "latex": r"12 \times 12 = 146", "marks": 4}], options=["p", "q"])]}
+    call, prompts = answers(bad, {"questions": [question(), choice]})
+    ask = {"sections": [0], "marks": "10", "count": 2, "minutes": "", "level": "hard", "title": "Test_1 & more", "request": "No CALCULATORS"}
+    new = pipeline.make_extra(res, "paper", ask, call=call)
+    assert "No CALCULATORS" in prompts[0] and "PRIVATE-REMARK" not in prompts[0]
+    for fault in ("adds up to 4", "exactly one of the options", "146"):
+        assert fault in prompts[1]
+    folder, files = Path(new["folder"]), new["files"]
+    assert not [w for w in new["made"]["paper"] if "topic" not in w], new["made"]
+    for ending in ("tex", "html"):
+        student, teacher = ((folder / files[f"paper-{e}.{ending}"]).read_text() for e in ("student", "teacher"))
+        assert "SECRET" not in student and "Level:" not in student and "SECRET step" in teacher and "[5 marks]" in student and "(a) Yes" not in student
+    if new["compiler"]:
+        assert {"paper-student.pdf", "paper-teacher.pdf"} <= set(files)
+    call, _ = answers(bad, bad)
+    second = pipeline.make_extra(new, "paper", ask, call=call)
+    assert second["files"]["paper-student.tex"] == "question-paper-2-student.tex" and (folder / files["paper-student.tex"]).is_file()
+    assert any("adds up to 4" in w for w in second["made"]["paper"])
+    sections = [{"index": i, "title": s["title"], "blocks": s["blocks"]} for i, s in enumerate(pipeline.load_notes(folder)["sections"])]
+    saved = pipeline.change(second, "save", {"title": "T", "sections": sections})
+    assert (folder / saved["files"]["paper-teacher.tex"]).is_file() and saved["made"] == second["made"]
+
+
+def test_paper_settings_are_checked(tmp_path):
+    res, _ = finished(tmp_path)
+    good = {"sections": [0], "marks": 10, "count": 2}
+    for change, message in (({"sections": []}, "at least one topic"), ({"sections": [99]}, "topics have changed"), ({"marks": "ten"}, "whole number"), ({"count": 11}, "more questions than marks"), ({"minutes": 0.2}, "The time")):
+        with pytest.raises(gen.GenerateError, match=message):
+            pipeline.make_extra(res, "paper", {**good, **change}, call=answers()[0])
+
+
+def test_notebook_keeps_solutions_and_unsafe_code_out(tmp_path):
+    res, _ = finished(tmp_path)
+    task = {"title": "Mean of $5", "level": "easy", "task": "Set `m` to \\( \\bar{x} \\).", "starter": "m = None", "solution": "m = sum(data) / len(data)  # SECRET", "check": "assert m == 2, 'Divide by n'", "explanation": "SECRET why"}
+    raw = {"setup": "import math\ndata = [1, 2, 3]", "tasks": [task, {**task, "solution": "import os\nm = 2"}, {**task, "solution": "m = = 2"}, {**task, "starter": task["solution"]}, {**task, "check": "open('x')"}]}
+    call, prompts = answers(raw, raw)
+    new = pipeline.make_extra(res, "notebook", {"sections": [0], "count": 5}, call=call)
+    assert "uses os" in prompts[1] and "not valid Python" in prompts[1] and "shows its solution" in prompts[1] and "uses open" in prompts[1]
+    assert any("1 usable tasks, not 5" in w for w in new["made"]["notebook"])
+    student, teacher = (json.loads((Path(new["folder"]) / new["files"][f"notebook-{e}.ipynb"]).read_text()) for e in ("student", "teacher"))
+    assert "SECRET" not in json.dumps(student) and "SECRET why" in json.dumps(teacher)
+    text = "\n".join(c["source"] for c in student["cells"] if c["cell_type"] == "markdown")
+    assert r"$\bar{x}$" in text and r"Mean of \$5" in text
+    exec("\n".join(c["source"] for c in teacher["cells"] if c["cell_type"] == "code"), {})
+    with pytest.raises(gen.GenerateError, match="setup cell uses os"):
+        pipeline.make_extra(res, "notebook", {"sections": [0], "count": 1}, call=answers(*[{**raw, "setup": "import os"}] * 2)[0])

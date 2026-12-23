@@ -143,18 +143,18 @@ def writer(service, model, key=""):
     ollama = urlsplit(base).hostname in LOOPBACK and _is_ollama(base)
     name = service if service in SERVICES else urlsplit(base).hostname
 
-    def bodies(prompt):
+    def bodies(prompt, shape):
         body = {"model": model, "stream": True, "messages": [{"role": "user", "content": prompt}]}
         if ollama:
-            return [{**body, "format": SCHEMA, "options": {"num_ctx": CONTEXT}}]
+            return [{**body, "format": shape, "options": {"num_ctx": CONTEXT}}]
         # Not every model supports a schema. The next form is tried only when the server refuses the one before.
-        schema = {"type": "json_schema", "json_schema": {"name": "notes", "strict": True, "schema": SCHEMA}}
+        schema = {"type": "json_schema", "json_schema": {"name": "notes", "strict": True, "schema": shape}}
         return [{**body, "response_format": schema}, {**body, "response_format": {"type": "json_object"}}, body]
 
-    def call(provider, prompt, cancel, tick):
+    def call(provider, prompt, cancel, tick, shape=SCHEMA):
         start = time.monotonic()
-        prompt += "\nReply with one JSON object only, in this JSON Schema:\n" + json.dumps(SCHEMA)
-        tries, waits, sock, box = bodies(prompt), 2, [], {}
+        prompt += "\nReply with one JSON object only, in this JSON Schema:\n" + json.dumps(shape)
+        tries, waits, sock, box = bodies(prompt, shape), 2, [], {}
 
         def wait(until):
             while not until():

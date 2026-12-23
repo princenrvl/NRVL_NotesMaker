@@ -18,7 +18,7 @@ from werkzeug.serving import make_server
 from . import brand, tools, web_ai
 from .extract import ExtractError
 from .generate import Cancelled, GenerateError, make_chunks
-from .pipeline import OUTPUTS, PROVIDERS, change, choose, convert, extract_all, load_notes, zip_all
+from .pipeline import OUTPUTS, PROVIDERS, change, choose, convert, extract_all, load_notes, make_extra, zip_all
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK, OUTPUT = ROOT / ".work", ROOT / "output"
@@ -187,6 +187,16 @@ def api_change(jid, action):
     extra = chosen(data)
     return start(job, lambda say: change(result, action, data, provider, say, job["cancel"], brand.load(), brand.logo(),
                                          **(choose(provider, *extra) if action == "redo" else {})))
+
+
+@app.post("/api/make/<jid>/<kind>")
+def api_make(jid, kind):
+    job, data = get_job(jid), request.get_json(force=True)
+    result, provider = job["result"] or abort(404), data.get("provider") or "claude"
+    if kind not in ("paper", "notebook") or provider not in PROVIDERS:
+        abort(404)
+    extra = chosen(data)
+    return start(job, lambda say: make_extra(result, kind, data, provider, say, job["cancel"], **choose(provider, *extra)))
 
 
 @app.get("/api/job/<jid>")

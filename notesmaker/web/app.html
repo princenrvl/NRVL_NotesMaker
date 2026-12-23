@@ -52,6 +52,8 @@ pre{margin:0;padding:1rem;font:1rem/1.5 var(--mono);white-space:pre-wrap;color:#
 .blk>.row{align-items:center;justify-content:space-between}.cells{overflow-x:auto}.cells table{border-collapse:collapse}.cells td{padding:.15rem;min-width:9rem}
 .edit fieldset,.blk .row{min-width:0}
 .redo{background:var(--tint);border-radius:6px;padding:.75rem;margin:.75rem 0}
+.make{padding:1.25rem;background:var(--card);color:var(--ink);min-height:100%}.make .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:0 1rem}.make fieldset label{display:flex;align-items:flex-start}
+.make input[type=checkbox]{accent-color:var(--accent);width:1.1rem;height:1.1rem;margin:.3rem 0 0;flex:none}.make h2{margin-top:1.5rem}.make iframe{height:36rem;border:1px solid var(--line);margin-top:1rem;background:#fff}
 .empty{padding:1.5rem;color:#1c2326;font-family:var(--body);font-size:1.0625rem;max-width:40rem}.empty h2{font-family:var(--ui)}
 footer.card{margin:0 1.5rem 1.5rem}footer p{margin:0}
 details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
@@ -93,7 +95,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 </div>
 <section class="card" aria-labelledby="h-pre"><h2 id="h-pre">Preview</h2>
 <div class="bar">
-<div role="tablist" aria-label="Preview type"><button role="tab" id="t-html" aria-controls="view" aria-selected="true">HTML</button><button role="tab" id="t-tex" aria-controls="view" aria-selected="false" tabindex="-1">LaTeX</button><button role="tab" id="t-pdf" aria-controls="view" aria-selected="false" tabindex="-1">PDF</button><button role="tab" id="t-practice" aria-controls="view" aria-selected="false" tabindex="-1">Practice</button><button role="tab" id="t-sheet" aria-controls="view" aria-selected="false" tabindex="-1">Revision sheet</button><button role="tab" id="t-edit" aria-controls="view" aria-selected="false" tabindex="-1">Edit</button></div>
+<div role="tablist" aria-label="Preview type"><button role="tab" id="t-html" aria-controls="view" aria-selected="true">HTML</button><button role="tab" id="t-tex" aria-controls="view" aria-selected="false" tabindex="-1">LaTeX</button><button role="tab" id="t-pdf" aria-controls="view" aria-selected="false" tabindex="-1">PDF</button><button role="tab" id="t-practice" aria-controls="view" aria-selected="false" tabindex="-1">Practice</button><button role="tab" id="t-sheet" aria-controls="view" aria-selected="false" tabindex="-1">Revision sheet</button><button role="tab" id="t-edit" aria-controls="view" aria-selected="false" tabindex="-1">Edit</button><button role="tab" id="t-paper" aria-controls="view" aria-selected="false" tabindex="-1">Question paper</button><button role="tab" id="t-notebook" aria-controls="view" aria-selected="false" tabindex="-1">Notebook</button></div>
 <fieldset style="margin:0"><legend class="small" style="float:left;margin:.25rem .75rem 0 0">Edition</legend>
 <label><input type="radio" name="edition" value="teacher" checked>Teacher</label><label><input type="radio" name="edition" value="student">Student</label></fieldset></div>
 <div class="view" id="view" role="tabpanel" tabindex="0" aria-labelledby="t-html"></div>
@@ -110,7 +112,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <p class="small">NRVL_NotesMaker is open source under the MIT License.</p></footer>
 <script>
 const $ = id => document.getElementById(id), radio = n => document.querySelector(`input[name=${n}]:checked`).value;
-let tools = {}, job = null, ready = false, busy = false, result = null, tab = 'html', picked = [], dirty = false, editor = null;
+let tools = {}, job = null, ready = false, busy = false, result = null, tab = 'html', picked = [], dirty = false, editor = null, makers = {};
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const step = n => [...$('steps').children].forEach((li, i) => i === n - 1 ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current'));
 const fail = m => { $('err').textContent = m || ''; $('err').hidden = !m; };
@@ -211,29 +213,30 @@ brand();
 const choice = () => { const m = JSON.parse($('model').value); return m.address ? {service: m.address, model: m.model} : {model: m.model}; };
 const ai = () => ({provider: radio('provider'), ...($('more').hidden ? {} : {service: service(), key: radio('provider') === 'api' ? $('key').value.trim() : '', ...choice()})});
 const noAI = () => tools[radio('provider')] === false || (!$('more').hidden && !$('model').value);
-const setDirty = on => { dirty = on; $('unsaved').hidden = !on; if (editor) editor.sync(); };
+const panels = {sync: () => [editor, ...Object.values(makers)].forEach(p => p && p.sync()), say: m => [editor, ...Object.values(makers)].forEach(p => p && p.say(m))};
+const setDirty = on => { dirty = on; $('unsaved').hidden = !on; panels.sync(); };
 $('go').onclick = () => { if (!dirty || confirm('You have unsaved changes in the Edit tab. Make new notes and lose them?')) run('/api/generate/' + job, {output: radio('output'), ...ai()}, job); };
 async function run(url, body, id) {
-  busy = true; working = id; sync(); fail(); step(3); $('prog').hidden = false; $('prog').value = 0; $('msg').textContent = 'Starting'; if (editor) editor.sync();
+  busy = true; working = id; sync(); fail(); step(3); $('prog').hidden = false; $('prog').value = 0; $('msg').textContent = 'Starting'; panels.sync();
   try {
     await saving;
     await api(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     for (;;) {
-      const j = await api('/api/job/' + id); $('msg').textContent = j.message; $('prog').value = j.fraction; if (editor) editor.say(j.message);
+      const j = await api('/api/job/' + id); $('msg').textContent = j.message; $('prog').value = j.fraction; panels.say(j.message);
       if (j.state === 'running') { await new Promise(r => setTimeout(r, 700)); continue; }
       busy = false; sync(); $('prog').hidden = true;
-      if (j.state === 'done') { result = {...j.result, job: id}; editor = null; setDirty(false); done(); }
-      else { step(result ? 4 : 2); if (j.state === 'error') { $('msg').textContent = ''; fail(j.message); } if (editor) { editor.sync(); editor.say(j.message); } }
+      if (j.state === 'done') { result = {...j.result, job: id}; editor = null; if (!url.startsWith('/api/make/')) makers = {}; setDirty(false); done(); if (url.startsWith('/api/make/')) makers[tab]?.node.querySelector('h2')?.scrollIntoView(); }
+      else { step(result ? 4 : 2); if (j.state === 'error') { $('msg').textContent = ''; fail(j.message); } panels.sync(); panels.say(j.message); }
       return;
     }
-  } catch (e) { busy = false; sync(); $('prog').hidden = true; fail(e.message); if (editor) { editor.sync(); editor.say(e.message); } }
+  } catch (e) { busy = false; sync(); $('prog').hidden = true; fail(e.message); panels.sync(); panels.say(e.message); }
 }
 $('cancel').onclick = () => { $('msg').textContent = 'Cancelling'; api('/api/cancel/' + working, {method: 'POST'}).catch(e => fail(e.message)); };
 
 const link = (name, dl) => `/file/${result.job}/${name}${dl ? '?download' : ''}`;
 function done() {
   step(4); $('export').hidden = false; $('where').textContent = result.folder;
-  if (tab !== 'edit' && !result.files['teacher.' + tab] && !result.files[tab + '.html'] && !result.files[tab + '.pdf']) tab = result.files['teacher.html'] ? 'html' : 'tex';
+  if (!['edit', 'paper', 'notebook'].includes(tab) && !result.files['teacher.' + tab] && !result.files[tab + '.html'] && !result.files[tab + '.pdf']) tab = result.files['teacher.html'] ? 'html' : 'tex';
   const c = result.coverage, list = [...c.unused.map(u => 'Not used: ' + u), ...c.partly.map(u => 'Partly used, much is missing: ' + u), ...c.unused_images.map(i => 'Image not placed: ' + i)];
   $('cov').firstElementChild.textContent = `Coverage: ${c.total - c.unused.length} of ${c.total} source parts used`;
   const ul = el('ul'); list.forEach(u => ul.append(el('li', u)));
@@ -250,6 +253,7 @@ async function show() {
   if (!result) return say('No notes yet', 'Add your files, choose the output, then select Generate notes. The notes appear here.');
   buttons(ed);
   if (tab === 'edit') { if (!editor) { say('Opening the notes…'); try { editor = await makeEditor(); } catch (e) { return say('These notes cannot be edited', e.message); } if (tab !== 'edit') return; } v.replaceChildren(editor.node); editor.grow(); return; }
+  if (tab === 'paper' || tab === 'notebook') { const kind = tab; if (!makers[kind]) { say('Opening the topics…'); try { makers[kind] = await makeMaker(kind); } catch (e) { return say('This cannot be made from these notes', e.message); } if (tab !== kind) return; } makers[kind].results(radio('edition')); return v.replaceChildren(makers[kind].node); }
   if (result.files[name]) {
     if (tab === 'tex') { const text = await (await fetch(link(name))).text(); if (tab === 'tex' && ed === radio('edition')) v.replaceChildren(el('pre', text)); return; }
     const f = el('iframe'); f.title = {pdf: 'PDF preview', html: 'HTML notes preview', practice: 'Practice preview', sheet: 'Revision sheet preview'}[tab];
@@ -335,7 +339,39 @@ async function makeEditor() {
     sync: () => { locks.forEach(([b, needSaved]) => { b.disabled = busy || (needSaved && dirty); }); save.disabled = busy || !dirty; drop.disabled = busy || !dirty; node.querySelectorAll('textarea,input,select').forEach(x => { x.disabled = busy; }); if (dirty) undo.title = 'Save or discard your changes first'; else undo.removeAttribute('title'); }};
   me.sync(); return me;
 }
-const tabs = ['html', 'tex', 'pdf', 'practice', 'sheet', 'edit'];
+const MAKE = {
+  paper: {button: 'Make question paper', count: 'Number of questions', start: 10, most: 60, wish: '4 multiple choice, 1 long question with a data table', about: 'One AI call writes new questions from your files, with a marking scheme. A second call follows if the marks do not add up.',
+    after: 'Student shows the paper and Teacher shows the marking scheme. Making another paper keeps this one in the notes folder.', names: {student: 'Question paper', teacher: 'Marking scheme'}},
+  notebook: {button: 'Make notebook', count: 'Number of tasks', start: 5, most: 15, wish: 'Use pandas, with small sales data', about: 'One AI call writes Python tasks from your files: starter code and checks for students, solutions for you. A second call follows if the code has faults.',
+    after: 'The app does not run the code. Open the teacher notebook in Jupyter, VS Code or Google Colab and choose Run All before you share the student one.', names: {student: 'Student notebook', teacher: 'Teacher notebook'}}};
+async function makeMaker(kind) {
+  const id = result.job, doc = await api('/api/notes/' + id), m = MAKE[kind], node = el('div', null, 'make'), form = el('form'), out = el('div'), pair = el('div', null, 'pair');
+  const field = (name, type, value, more = {}) => { const l = el('label', name, 'field'), i = el('input'); i.type = type; i.value = value; Object.assign(i, more); l.append(i); return [l, i]; };
+  const topics = el('fieldset'), boxes = doc.sections.filter(s => s.redo).map(s => { const l = el('label'), i = el('input'); i.type = 'checkbox'; i.checked = true; i.value = s.index; l.append(i, el('span', s.title)); return [l, i]; });
+  topics.append(el('legend', 'Topics'), ...boxes.map(b => b[0]));
+  const [lt, title] = field('Title', 'text', doc.title, {maxLength: 200}), [lc, count] = field(m.count, 'number', m.start, {min: 1, max: m.most, required: true}),
+    [lm, marks] = field('Total marks', 'number', 50, {min: 1, max: 500, required: true}), [ld, minutes] = field('Minutes (optional)', 'number', '', {min: 1, max: 600}), [lw, wish] = field('Anything else? (optional)', 'text', '', {maxLength: 1000, placeholder: m.wish});
+  const ll = el('label', 'Difficulty', 'field'), level = el('select'); ['Mixed', 'Easy', 'Medium', 'Hard'].forEach(t => { const o = el('option', t); o.value = t.toLowerCase(); level.append(o); }); ll.append(level);
+  pair.append(...(kind === 'paper' ? [lm, lc, ld, ll] : [lc, ll]));
+  const go = el('button', m.button, 'main'), status = el('p', '', 'small'); status.setAttribute('role', 'status');
+  form.append(topics, ...(kind === 'paper' ? [lt] : []), pair, lw, el('p', m.about, 'small'), go, status); go.style.marginTop = '.75rem'; node.append(form, out);
+  form.onsubmit = e => { e.preventDefault();
+    if (busy || dirty) return; if (noAI()) return me.say('Choose an AI provider and a model under Options first.');
+    const sections = boxes.filter(b => b[1].checked).map(b => +b[1].value); if (!sections.length) return me.say('Choose at least one topic.');
+    run(`/api/make/${id}/${kind}`, {sections, title: title.value, count: count.value, marks: marks.value, minutes: minutes.value, level: level.value, request: wish.value, ...ai()}, id); };
+  const me = {node, say: t => { status.textContent = t; }, sync: () => { form.querySelectorAll('input,select,button').forEach(i => { i.disabled = busy; }); go.disabled = busy || dirty; if (dirty) me.say('Save or discard your changes in the Edit tab first.'); else if (!busy) me.say(''); },
+    results: ed => {
+      const links = [], warnings = result.made?.[kind] || []; out.replaceChildren();
+      ['student', 'teacher'].forEach(e => ['pdf', 'tex', 'html', 'ipynb'].forEach(x => { const f = `${kind}-${e}.${x}`; if (result.files[f]) { const a = el('a', `${m.names[e]} .${x}`, 'btn'); a.href = link(f, 1); a.setAttribute('download', ''); links.push(a); } }));
+      if (!links.length) return;
+      const row = el('div', null, 'row'); row.append(...links); out.append(el('h2', 'Ready'), row, el('p', m.after, 'small'));
+      if (warnings.length) { const d = el('div', null, 'error'), ul = el('ul'); ul.style.margin = 0; ul.append(...warnings.map(w => el('li', w))); d.append(el('strong', 'Check these points'), ul); d.style.whiteSpace = 'normal'; out.append(d); }
+      const file = [`${kind}-${ed}.pdf`, `${kind}-${ed}.html`].find(f => result.files[f]);
+      if (file) { const f = el('iframe'); f.title = m.names[ed] + ' preview'; if (file.endsWith('.html')) f.setAttribute('sandbox', 'allow-scripts allow-modals'); f.src = link(file) + '?' + result.files[file]; out.append(f); }
+    }};
+  me.sync(); return me;
+}
+const tabs = ['html', 'tex', 'pdf', 'practice', 'sheet', 'edit', 'paper', 'notebook'];
 tabs.forEach((t, i) => { $('t-' + t).onclick = () => { tab = t; show(); };
   $('t-' + t).onkeydown = e => { const d = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (d) { tab = tabs[(i + d + tabs.length) % tabs.length]; show(); $('t-' + tab).focus(); } }; });
 document.querySelectorAll('[name=edition]').forEach(i => i.onchange = show);

@@ -8,10 +8,10 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import edit, extras, tools, web_ai
+from . import edit, extras, make, tools, web_ai
 from .brand import LOGO
 from .extract import ExtractError, extract
-from .generate import GenerateError, generate, student_edition
+from .generate import GenerateError, _call, generate, student_edition
 from .inline import MathBank
 from .render_html import HtmlRenderer
 from .render_latex import LatexRenderer
@@ -20,6 +20,8 @@ PROVIDERS = {"claude": "claude", "codex": "codex", "local": "the local model", "
 PREVIOUS = "notes-previous.json"  # the document before the last change, for Undo
 OUTPUTS = {"latex": ("tex",), "html": ("html",), "both": ("tex", "html")}
 EDITIONS = ("teacher", "student")
+MADE = {"paper-student": "question-paper-{}-student", "paper-teacher": "marking-scheme-{}-teacher",
+        "notebook-student": "practice-notebook-{}-student", "notebook-teacher": "practice-notebook-{}-teacher"}  # numbered, so an older one is never replaced
 AIDS = {"cards": "flashcards", "practice": "practice", "sheet": "revision-sheet"}  # study aids; safe for students
 
 
@@ -134,6 +136,7 @@ def rebuild(result, doc, brand=None, logo=None):
     """Make the files of one notes folder again from a changed document. The old files stay until the new ones are ready."""
     folder = Path(result["folder"])
     load_notes(folder)
+    made = {k: v for k, v in result["files"].items() if k.split(".")[0] in MADE}  # papers and notebooks stay as they are
     formats = [f for f in ("tex", "html") if f"teacher.{f}" in result["files"]]
     with tempfile.TemporaryDirectory(prefix=".new-", dir=folder.parent) as tmp:
         new = build(doc, formats, tmp, folder / "images", brand=brand, logo=logo)
@@ -145,9 +148,39 @@ def rebuild(result, doc, brand=None, logo=None):
                 target = folder / p.relative_to(fresh)
                 target.parent.mkdir(exist_ok=True)
                 p.replace(target)
-        for name in set(result["files"].values()) - set(new["files"].values()):  # such as a practice page with no questions left
+        for name in set(result["files"].values()) - {*new["files"].values(), *made.values()}:  # such as a practice page with no questions left
             (folder / name).unlink(missing_ok=True)
-    return {**new, "folder": str(folder), "undo": True}
+    return {**new, "files": {**new["files"], **made}, "made": result.get("made", {}), "folder": str(folder), "undo": True}
+
+
+def make_extra(result, kind, data, provider="claude", progress=lambda message, fraction: None, cancel=None, call=_call):
+    """kind: "paper" (question paper and marking scheme) or "notebook". Adds the new files beside the notes."""
+    folder, warnings = Path(result["folder"]), []
+    doc, formats = load_notes(folder), [f for f in ("tex", "html") if f"teacher.{f}" in result["files"]]
+    if kind == "paper":
+        made, warnings = make.paper(doc, data, PROVIDERS[provider], progress, cancel, call)
+        progress("Building the files", 0.9)
+        texts, lost = make.paper_files(made, formats, folder / "images")
+        if lost:
+            warnings.append("LaTeX cannot print these characters, so their codes are shown instead: " + " ".join(sorted(lost)[:20]))
+    else:
+        made, warnings = make.notebook(doc, data, PROVIDERS[provider], progress, cancel, call)
+        texts = make.notebook_files(made)
+    n = 1
+    while any(True for key, name in MADE.items() if key.startswith(kind) for _ in folder.glob(name.format(n) + ".*")):
+        n += 1
+    files = {k: v for k, v in result["files"].items() if not k.startswith(kind + "-")}
+    for (edition, ending), text in texts.items():
+        name = MADE[f"{kind}-{edition}"].format(n)
+        (folder / f"{name}.{ending}").write_text(text, encoding="utf-8")
+        files[f"{kind}-{edition}.{ending}"] = f"{name}.{ending}"
+        if ending == "tex":
+            pdf, problem = compile_pdf(folder, name)
+            if pdf:
+                files[f"{kind}-{edition}.pdf"] = pdf.name
+            elif problem:
+                warnings.append(f"The {'marking scheme' if edition == 'teacher' else 'question paper'} LaTeX file did not compile: {problem}")
+    return {**result, "files": files, "made": {**result.get("made", {}), kind: warnings}}
 
 
 def change(result, action, data, provider="claude", progress=lambda message, fraction: None, cancel=None, brand=None, logo=None, **kw):

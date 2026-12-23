@@ -176,7 +176,7 @@ def rewrite_prompt(chunk, title, section, others, request):
     return _prompt(chunk, 1, 1, "", []) + ask + "\n"
 
 
-def command(provider, tmp):
+def command(provider, tmp, schema=SCHEMA):
     exe = tools.find(provider)
     if not exe:
         raise GenerateError(f"The {provider} command was not found on this Mac. Install it and sign in, or choose another AI provider.")
@@ -184,15 +184,15 @@ def command(provider, tmp):
         # safe-mode keeps personal hooks and plugins from changing the notes; no tools are available.
         # No settings files: a gateway or model set there can answer with placeholder text. This uses the Claude sign-in directly.
         return [exe, "-p", "--safe-mode", "--setting-sources", "", "--model", "sonnet", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
-                "--output-format", "json", "--json-schema", json.dumps(SCHEMA)]
-    Path(tmp, "schema.json").write_text(json.dumps(SCHEMA))
+                "--output-format", "json", "--json-schema", json.dumps(schema)]
+    Path(tmp, "schema.json").write_text(json.dumps(schema))
     return [exe, "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-s", "read-only",
             "--color", "never", "-C", tmp, "--output-schema", str(Path(tmp, "schema.json")), "-o", str(Path(tmp, "answer.json")), "-"]
 
 
-def _call(provider, prompt, cancel, tick):
+def _call(provider, prompt, cancel, tick, schema=SCHEMA):
     with tempfile.TemporaryDirectory(prefix="notesmaker-") as tmp:
-        cmd = command(provider, tmp)
+        cmd = command(provider, tmp, schema)
         Path(tmp, "in").write_text(prompt, encoding="utf-8")
         with open(Path(tmp, "in"), "rb") as fin, open(Path(tmp, "out"), "wb") as fout, open(Path(tmp, "err"), "wb") as ferr:
             proc = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, cwd=tmp, env=tools.child_env(), start_new_session=True)

@@ -75,7 +75,15 @@ In LM Studio or `llama-server`, start the server on its usual port (1234 or 8080
    - Select **Write this section again** to have the AI replace one section. You can say what should change. This is one more AI call.
    - **Save changes** updates every format, both editions and the study aids. **Undo last save** goes back one step.
    - Editing works until you quit the app or make new notes.
-6. **Export:** copy or download. Everything is also saved in `Documents/NRVL_NotesMaker`, or in `output/` when you run from source.
+6. **Question paper** (optional): open the **Question paper** tab after you make notes.
+   - Choose topics, total marks, number of questions, difficulty and time. Then select **Make question paper**.
+   - You get a paper for students and a marking scheme for you, as LaTeX, PDF and HTML, in the same formats as your notes.
+   - The app checks that the marks add up, that each multiple-choice answer is one of the options, and that plain-number formulas in the marking scheme are right. It tells you what it could not fix.
+   - The AI can still write a wrong or unclear question. Check every question before you use the paper.
+7. **Notebook** (optional): open the **Notebook** tab to make Python practice tasks.
+   - The student notebook has starter code and checks. The teacher notebook has the solutions.
+   - The app never runs this code. Open the teacher notebook in Jupyter, VS Code or Google Colab and choose **Run All** before you share the student one.
+8. **Export:** copy or download. Everything is also saved in `Documents/NRVL_NotesMaker`, or in `output/` when you run from source.
 
 **What is sent to the AI:** the text of your files. Speaker notes and image files are not sent.
 

@@ -24,7 +24,8 @@ class HtmlRenderer:
                 out.append(f"<code>{escape(v)}</code>")
             elif kind == "math":
                 good = self.bank.get(v)
-                out.append(good[1] if good else f'<code>{escape(v)}</code> <span class="unclear">[unclear]</span>')
+                # A formula cannot wrap, so a long one scrolls inside its line on a phone.
+                out.append((f'<span class="long">{good[1]}</span>' if len(v) > 30 else good[1]) if good else f'<code>{escape(v)}</code> <span class="unclear">[unclear]</span>')
             elif kind == "unclear":
                 out.append(f'<span class="unclear">{self.tokens(v)}</span>')
             else:
