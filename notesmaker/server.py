@@ -21,7 +21,10 @@ from .generate import Cancelled, GenerateError, make_chunks
 from .pipeline import OUTPUTS, PROVIDERS, choose, convert, extract_all, zip_all
 
 ROOT = Path(__file__).resolve().parent.parent
-WORK = ROOT / ".work"
+WORK, OUTPUT = ROOT / ".work", ROOT / "output"
+if getattr(sys, "frozen", False):  # inside the Mac app, which must not write into itself
+    WORK, OUTPUT = Path.home() / "Library/Application Support/NRVL_NotesMaker", Path.home() / "Documents/NRVL_NotesMaker"
+WINDOW = "NOTESMAKER_WINDOW" in os.environ  # started by the Mac app, which shows the page itself
 KEY = secrets.token_urlsafe(24)
 COOKIE = "notesmaker_key"
 app = Flask(__name__, static_folder=None)
@@ -127,7 +130,7 @@ def api_generate(jid):
 
     def work():
         try:
-            result = convert(job["sources"], output, provider, ROOT / "output",
+            result = convert(job["sources"], output, provider, OUTPUT,
                              lambda m, f: job.update(message=m, fraction=f), job["cancel"], **choose(provider, *choice))
             job.update(state="done", message="Done", fraction=1, result=result)
         except Cancelled:
@@ -175,7 +178,7 @@ def api_quit():
 
 
 def open_browser(url):
-    if os.environ.get("NOTESMAKER_NO_OPEN"):
+    if WINDOW or os.environ.get("NOTESMAKER_NO_OPEN"):
         print(url, flush=True)
     else:
         subprocess.run(["/usr/bin/open", url], check=False)
@@ -183,10 +186,10 @@ def open_browser(url):
 
 def main():
     global uploads
-    WORK.mkdir(exist_ok=True)
+    WORK.mkdir(parents=True, exist_ok=True)
     note = WORK / "address"
     try:  # already running: show that window again
-        url = note.read_text()
+        url = "" if WINDOW else note.read_text()
         with urllib.request.urlopen(url.split("/?")[0] + "/ping", timeout=2) as r:
             if r.read() == b"nrvl-notesmaker":
                 return open_browser(url)
@@ -212,6 +215,11 @@ def main():
         threading.Timer(1.0, server.shutdown).start()  # lets a running AI command be stopped first
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    if WINDOW:
+        def follow():
+            sys.stdin.buffer.read()  # ends when the app window is gone, even after a crash
+            os.kill(os.getpid(), signal.SIGTERM)
+        threading.Thread(target=follow, daemon=True).start()
     print("NRVL_NotesMaker is running. Use Quit in the app, or press Ctrl+C here.", file=sys.stderr)
     open_browser(url)
     server.serve_forever()

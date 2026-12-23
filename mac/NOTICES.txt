@@ -1,0 +1,11 @@
+NRVL_NotesMaker is open source under the MIT License: https://github.com/princenrvl/NRVL_NotesMaker
+
+This app also contains these separate programs and libraries, each under its own license:
+
+- Pandoc, GNU GPL version 2 or later. The app runs it as a separate program.
+  Source code and license: https://github.com/jgm/pandoc
+- Python, PSF License: https://docs.python.org/3/license.html
+- Flask, Werkzeug, Jinja2, MarkupSafe, ItsDangerous, Click, lxml (BSD); Blinker, python-pptx, pdfplumber,
+  pdfminer.six, cffi, charset-normalizer (MIT); Pillow (MIT-CMU); pypdfium2 and PDFium (BSD, Apache 2.0);
+  cryptography (Apache 2.0 or BSD); XlsxWriter (BSD); typing_extensions (PSF)
+- PyInstaller start program, GPL version 2 with an exception that allows any use: https://pyinstaller.org

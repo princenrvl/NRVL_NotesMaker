@@ -1,7 +1,9 @@
 """Find external programs. Apps opened from Finder get a tiny PATH, so check known places too."""
 import os
 import shutil
+import sys
 
+_INSIDE = [os.path.join(sys._MEIPASS, "bin")] if getattr(sys, "frozen", False) else []  # Pandoc inside the Mac app
 _EXTRA = [
     os.path.expanduser("~/.local/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/Library/TeX/texbin",
     os.path.expanduser("~/.npm-global/bin"), "/Applications/LibreOffice.app/Contents/MacOS",
@@ -10,7 +12,7 @@ _EXTRA = [
 
 
 def find(name):
-    return shutil.which(name) or shutil.which(name, path=os.pathsep.join(_EXTRA))
+    return shutil.which(name, path=os.pathsep.join([*_INSIDE, os.environ.get("PATH", os.defpath), *_EXTRA]))
 
 
 def child_env():

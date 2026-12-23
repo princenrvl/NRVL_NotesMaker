@@ -2,19 +2,28 @@
 
 Turns teaching files into polished notes: LaTeX, interactive HTML, or both. Each run makes a teacher edition and a student edition.
 
-## Start the app
+## Install the Mac app
 
-Double-click `NRVL_NotesMaker.app`. It opens in your browser. Use **Quit** in the page to stop it.
+For Macs with Apple Silicon (M1 or newer).
 
-The same from Terminal:
+1. Open `NRVL_NotesMaker.dmg`.
+2. Drag NRVL_NotesMaker to Applications, then open it from there.
+3. The app does not have an Apple Developer ID yet, so macOS blocks a downloaded copy the first time. Go to **System Settings > Privacy & Security** and select **Open Anyway**.
+4. [Choose an AI provider](#choose-an-ai-provider).
+
+Python and Pandoc are inside the app. For the PDF preview you also need `pdflatex`, for example from [MacTeX](https://tug.org/mactex/). Without it, use Overleaf. Notes are saved in `Documents/NRVL_NotesMaker`.
+
+**Build the DMG yourself:** run `mac/build.sh`. It needs Xcode or its command line tools, and the setup below. The file is written to `dist/`. The app needs at least the macOS version that the Pandoc inside it needs: Pandoc from Homebrew works only on your macOS version or newer, so use the [official arm64 Pandoc](https://github.com/jgm/pandoc/releases) for a DMG that you share: `PANDOC=/path/to/pandoc mac/build.sh`.
+
+## Run from source
 
 ```bash
 ./run.sh
 ```
 
-Keep the app inside this folder. To open it from the Desktop or Dock, make an alias. The first time, macOS may ask to allow access to the folder. Choose **Allow**.
+This opens the same app in your browser. Use **Quit** in the page to stop it. The skill uses this version too.
 
-## Setup
+### Setup for running from source
 
 | Need | For | Check or install |
 |---|---|---|
@@ -60,7 +69,7 @@ In LM Studio or `llama-server`, start the server on its usual port (1234 or 8080
 2. **Options:** choose Both, LaTeX or HTML, and the AI provider.
 3. **Generate:** progress shows the current part. Cancel stops the AI command at once.
 4. **Preview:** switch between HTML, LaTeX and PDF, and between the teacher and student editions.
-5. **Export:** copy or download. Everything is also saved in `output/`.
+5. **Export:** copy or download. Everything is also saved in `Documents/NRVL_NotesMaker`, or in `output/` when you run from source.
 
 **What is sent to the AI:** the text of your files. Speaker notes and image files are not sent.
 
