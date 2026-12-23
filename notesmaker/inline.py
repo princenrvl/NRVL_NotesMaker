@@ -9,13 +9,16 @@ _TOKEN = re.compile(r"`(?P<code>[^`\n]+)`|\\\((?P<math>.+?)\\\)|(?P<unclear>\[un
 
 
 def parse(text):
-    """Return [(kind, value)]; bold and italic hold a nested list."""
+    """Return [(kind, value)]; bold, italic and unclear hold a nested list."""
     out, pos = [], 0
     for m in _TOKEN.finditer(text):
         if m.start() > pos:
             out.append(("text", text[pos:m.start()]))
         kind = m.lastgroup
-        out.append((kind, parse(m[kind]) if kind in ("bold", "italic") else m[kind]))
+        if kind == "unclear":
+            out.append((kind, [("text", "["), *parse(m[kind][1:-1]), ("text", "]")]))
+        else:
+            out.append((kind, parse(m[kind]) if kind in ("bold", "italic") else m[kind]))
         pos = m.end()
     if pos < len(text):
         out.append(("text", text[pos:]))
@@ -119,6 +122,13 @@ class MathBank:
         elif isinstance(value, list):
             for v in value:
                 self._walk(v, wanted)
+        elif isinstance(value, dict):
+            for k, v in value.items():
+                if k == "latex":
+                    if v.strip():
+                        wanted[(v, True)] = None
+                else:
+                    self._walk(v, wanted)
 
     def get(self, tex, display=False):
         return self.items.get((tex, display))

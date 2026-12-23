@@ -60,7 +60,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <label><input type="radio" name="output" value="both" checked>Both</label><label><input type="radio" name="output" value="latex">LaTeX</label><label><input type="radio" name="output" value="html">HTML</label></fieldset>
 <fieldset><legend>AI provider</legend>
 <label><input type="radio" name="provider" value="claude" checked>Claude</label><label><input type="radio" name="provider" value="codex">Codex</label></fieldset>
-<p class="notice">The text of your files is sent to the AI provider you select, through the command set up on this Mac. If your <code>claude</code> command uses a gateway, the gateway receives the text too. Speaker notes and image files are not sent.</p>
+<p class="notice">The text of your files is sent to the AI provider you select: Anthropic for Claude, OpenAI for Codex. It uses your sign-in and counts towards your plan. Speaker notes and image files are not sent.</p>
 <div class="row"><button class="main" id="go" disabled>Generate notes</button><button id="cancel" hidden>Cancel</button></div>
 <progress id="prog" max="1" value="0" hidden aria-label="Progress"></progress><p class="small" id="msg" role="status"></p>
 <div class="error" id="err" role="alert" hidden></div></section>
@@ -72,7 +72,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <label><input type="radio" name="edition" value="teacher" checked>Teacher</label><label><input type="radio" name="edition" value="student">Student</label></fieldset></div>
 <div class="view" id="view" role="tabpanel" tabindex="0" aria-labelledby="t-html"></div>
 <div id="export" hidden style="margin-top:1rem"><h2>Export</h2><div class="row" id="buttons"></div>
-<p class="small">The student edition leaves out speaker notes and quiz answers. Everything is also saved in <span id="where"></span></p>
+<p class="small">The student edition leaves out speaker notes, quiz answers and solutions to questions in your files. Everything is also saved in <span id="where"></span></p>
 <details id="cov"><summary></summary><div></div></details>
 <details id="warn"><summary></summary><ul></ul></details></div></section>
 </main>

@@ -220,13 +220,18 @@ def _by_heading(text, src):
             elif mark[1].startswith(fence):
                 fence = None
         head = None if fence else re.match(r"#{1,6}\s+(.+)", line)
+        question = None if fence or head else re.match(r"\*\*\s*(Q(?:uestion)?\.?\s*\d+)", line)
+        if question:  # exam papers often have bold question numbers and no real headings
+            src.add(label, "\n".join(buf))
+            count += 1
+            label, buf = question[1], []
         if head:
             src.add(label, "\n".join(buf))
             count += 1
             title = re.sub(r"[*_`\\]", "", head[1]).strip()
             label, buf = f"section {count}: {title[:60]}", []
         buf.append(line)
-    src.add(label, "\n".join(buf))
+    src.add(label if count else "whole file", "\n".join(buf))
 
 
 def _doc(path, src, head):

@@ -49,7 +49,7 @@ def convert(sources, output, provider, out_parent, progress=lambda message, frac
 def build(doc, formats, out_parent, image_dir, warnings=()):
     """Render both editions into a new folder. Returns a summary for the GUI and the command line."""
     folder = new_folder(out_parent, doc["title"])
-    warnings, files, lost = list(warnings), {}, set()
+    warnings, files, lost = [*warnings, *doc.get("warnings", [])], {}, set()
     if doc["images"]:
         (folder / "images").mkdir()
         for im in doc["images"].values():

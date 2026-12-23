@@ -126,6 +126,13 @@ def blocks(uid, img):
         B("subheading", text="Sub & more"), B("list", ordered=True, items=["[a] one", "two"]), B("code", language="python", text=NASTY + "\n\\end{Verbatim}\n\tx = {1}"),
         B("table", caption="T_1", header=["a", "b"], rows=[["[0, 1]", NASTY], ["*x"]]), B("equation", latex=r"\hat{y} = \sum_{i=1}^n w_i x_i"),
         B("equation", latex=r"\input{/etc/passwd}"), B("callout", kind="caution", title="Mind & gap", text="Careful"),
+        B("callout", kind="analogy", title="", text="Like a map"), {**B("callout", kind="takeaway", title="", text="KEPT-SOLUTION"), "origin": "answer"},
+        {**B("worked", title="MSE & co", problem="Find it", steps=[{"text": r"Add \(x_1\)", "latex": r"\frac{4+4+1}{3}"}, {"text": "[b] Stop", "latex": ""}],
+             answer="SOLUTION-3", check="SOLUTION-CHECK"), "origin": "answer"},
+        B("worked", title="Lecture example", problem="Show", steps=[{"text": "One", "latex": r"\badmacro"}], answer="5 & 6", check=""),
+        B("flow", title="Pipe_line", steps=[{"label": "In & out", "detail": "50%"}, {"label": "[x]", "detail": ""}]),
+        B("bars", title="Scores", labels=["a_1", "[b]"], values=[3, 0]), B("bars", title="Loss", labels=["a"], values=[-2]),
+        B("glossary", terms=[{"name": "MSE", "meaning": "error & size"}], symbols=[{"name": r"\(\hat{y}\)", "meaning": "prediction"}]),
         {**B("quiz", question="Q?", options=["yes", "no"], answer="SECRET-ANSWER", explanation="SECRET-WHY"), "origin": "added"},
     ] + ([B("image", image_id=img, caption="Curve")] if img else []) + [B("image", image_id="nope", caption="x")]
 
@@ -133,10 +140,11 @@ def blocks(uid, img):
 def fake_ai(skip_last=False):
     def call(provider, prompt, cancel, tick):
         import re
-        ids = re.findall(r"=== UNIT (\w+) ", prompt)
+        units = dict(re.findall(r"=== UNIT (\w+) .*?===\n(.*?)(?=\n\n=== UNIT|\nSOURCE ENDS)", prompt, re.S))
+        ids = list(units)
         assert "PRIVATE-REMARK" not in prompt
         tick(1)
-        return {"title": "Test & notes_1", "sections": [{"title": f"Sec {i} & co", "source_ids": [i, "ghost"], "blocks": blocks(i, None)}
+        return {"title": "Test & notes_1", "sections": [{"title": f"Sec {i} & co", "source_ids": [i, "ghost"], "blocks": [{"type": "code", "origin": "source", "language": "", "text": units[i]}] + blocks(i, None)}
                                                         for i in (ids[:-1] if skip_last else ids)]}
     return call
 
@@ -166,7 +174,9 @@ def test_editions_coverage_and_images(built):
         teacher, student = (d / f"notes-teacher.{ext}").read_text(), (d / f"notes-student.{ext}").read_text()
         assert "PRIVATE-REMARK" in teacher and "SECRET-ANSWER" in teacher and "Added" in teacher and "slide 1" in teacher
         assert "Created by NRVL Apps" in teacher and "Created by NRVL Apps" in student
-        assert not any(s in student for s in ("PRIVATE-REMARK", "SECRET-ANSWER", "SECRET-WHY"))
+        assert not any(s in student for s in ("PRIVATE-REMARK", "SECRET-ANSWER", "SECRET-WHY", "SOLUTION-3", "SOLUTION-CHECK", "KEPT-SOLUTION"))
+        assert "Your answer" in student and "Lecture example" in student and "Picture this" in student
+        assert "SOLUTION-3" in teacher and teacher.count("Key terms and symbols") >= 1 and "error" in teacher
     assert built["coverage"]["unused"] == ["kmeans.pptx, slide 3"]
     html = (d / "notes-teacher.html").read_text()
     assert "data:image/png;base64" in html and "<math" in html and "%%" not in html.split("<main")[1]
@@ -197,11 +207,50 @@ def test_notes_of_a_skipped_slide_reach_only_the_teacher(tmp_path):
     src = read("kmeans.pptx", tmp_path)
 
     def ai(provider, prompt, cancel, tick):
-        return {"title": "T", "sections": [{"title": "S", "source_ids": ["f1u2"], "blocks": [{"type": "paragraph", "origin": "source", "text": "Hi"}]}]}
+        return {"title": "T", "sections": [{"title": "S", "source_ids": ["f1u2"], "blocks": [{"type": "paragraph", "origin": "source", "text": src.units[1]["text"] + src.units[0]["text"]}]}]}
     doc = gen.generate([src], "claude", call=ai)
     assert "PRIVATE-REMARK" in str(doc["sections"][-1]["notes"])
     student = gen.student_edition(doc)
     assert [s["title"] for s in student["sections"]] == ["S"] and "PRIVATE-REMARK" not in str(student)
+
+
+def test_arithmetic_is_recomputed():
+    from notesmaker.arithmetic import mistakes
+    good = [r"\frac{1}{62}+\frac{1}{61}=0.016129+0.016393=0.032522", r"\frac{1120}{36}=31.11", r"\frac{1{,}120\text{ GB}}{36\text{ GB}}\approx31.1",
+            r"\frac{400}{10000}=0.04=4\%", r"\frac{10{,}000-400}{10{,}000}\times100=96\%", r"35\times 10^{9}\text{ bytes}=35\text{ GB}",
+            r"\hat{y}=wx+b=5(3)+10=25", r"0.33\times 300=100", r"\sqrt{2}\approx 1.41", r"2^3=8", r"9^{9^{9^{9}}}=1", r"\sigma(0)=0.5",
+            "\\begin{aligned} a &= 2+2 \\\\ &= 4 \\end{aligned}", r"\frac{1}{0}=3", r"0.5 = 1/2"]
+    for tex in good:
+        assert mistakes(tex) == [], tex
+    for tex in (r"\frac{1}{60+5}+\frac{1}{60+2}=\frac{1}{65}+\frac{1}{62}\approx0.031250", r"(4+4+1)/3=4.5", r"12\times 12 = 146"):
+        assert len(mistakes(tex)) == 1, tex
+
+
+def test_faults_are_sent_back_then_flagged(tmp_path):
+    p = tmp_path / "exam.md"
+    p.write_text("**Q1**\n\nCompute the average squared error for errors four, four and one.\n")
+    src, prompts = ex.extract(p, "f1", tmp_path), []
+
+    def ai(provider, prompt, cancel, tick):
+        prompts.append(prompt)
+        return {"title": "T", "sections": [{"title": "S", "source_ids": ["f1u1"], "blocks": [
+            {"type": "paragraph", "origin": "source", "text": src.units[0]["text"]},
+            {"type": "worked", "origin": "added", "title": "x", "problem": "y", "answer": "4", "check": "", "steps": [{"text": "Add", "latex": r"\frac{4+4+1}{3}=4.5"}]}]}]}
+    doc = gen.generate([src], "claude", call=ai)
+    assert len(prompts) == 2 and "Wrong arithmetic" in prompts[1] and 'origin "answer"' in prompts[1]
+    assert len(doc["warnings"]) == 2 and "does not add up" in doc["sections"][0]["blocks"][1]["steps"][0]["text"]
+
+
+def test_box_titles_and_math_inside_unclear():
+    from notesmaker.inline import parse
+    block = {"type": "callout", "origin": "added", "kind": "definition", "title": "Definition: K-means", "text": "x"}
+    raw = {"title": "T", "sections": [{"title": "S", "source_ids": ["f1u1"], "blocks": [block, {**block, "kind": "caution", "title": "Common mistake"},
+        {"type": "flow", "origin": "added", "title": "F", "steps": [{"label": "1. Request", "detail": ""}, {"label": "Step 2: Go", "detail": ""}, {"label": "3D scan", "detail": ""}]}]}]}
+    sections = gen.check_answer(raw, {"f1u1"}, set())
+    sections = next(x for x in sections if isinstance(x, list)) if isinstance(sections, tuple) else sections
+    assert [b["title"] for b in sections[0]["blocks"][:2]] == ["K-means", ""]
+    assert [s["label"] for s in sections[0]["blocks"][2]["steps"]] == ["Request", "Go", "3D scan"]
+    assert parse(r"[unclear: no \( d_i \)]")[0] == ("unclear", [("text", "["), ("text", "unclear: no "), ("math", " d_i "), ("text", "]")])
 
 
 def test_thin_answer_is_retried_and_reported(tmp_path):
@@ -215,9 +264,24 @@ def test_thin_answer_is_retried_and_reported(tmp_path):
         return call
     good = gen.generate([src], "claude", call=ai(["Sampling.", full]))
     assert len(prompts) == 2 and "left out" in prompts[1] and good["coverage"]["partly"] == []
-    bad = gen.generate([src], "claude", call=ai(["Sampling.", "Nothing"]))
+    third = " ".join(full.split()[:len(full.split()) // 3])
+    bad = gen.generate([src], "claude", call=ai([third, "Nothing"]))
     assert bad["coverage"]["partly"] == [src.units[0]["label"]]
-    assert "Partly used" in pipeline.coverage_text(bad["coverage"]) and bad["sections"][0]["blocks"][0]["text"] == "Sampling."
+    assert "Partly used" in pipeline.coverage_text(bad["coverage"]) and bad["sections"][0]["blocks"][0]["text"] == third
+    with pytest.raises(gen.GenerateError, match="almost nothing"):  # a placeholder answer must never look like finished notes
+        gen.generate([src], "claude", call=ai(["Test paragraph", "Test paragraph"]))
+
+
+def test_question_papers_are_split_by_question(tmp_path):
+    p = tmp_path / "exam.md"
+    p.write_text("**Exam**\n\n**Q1**\n\nExplain.\n\n**Q2A)** Compute 5.\n")
+    assert [u["label"] for u in ex.extract(p, "f1", tmp_path).units] == ["exam.md, opening", "exam.md, Q1", "exam.md, Q2"]
+
+
+def test_claude_ignores_gateway_settings(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("ANTHROPIC_MODEL", "auto")
+    assert not {"ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL"} & set(tools.child_env())
 
 
 def test_long_input_is_split_and_kept():

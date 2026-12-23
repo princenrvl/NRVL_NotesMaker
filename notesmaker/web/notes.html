@@ -6,9 +6,10 @@
 <link rel="icon" href="data:,">
 <title>%%TITLE_TEXT%%</title>
 <style>
-:root{color-scheme:light;--bg:#fff;--soft:#f3f6f6;--ink:#1c2326;--quiet:#525b66;--line:#d3dadb;--accent:#0f766e;--tint:#e8f3f1;--alert:#a3261b;
+:root{color-scheme:light;--bg:#fff;--soft:#f3f6f6;--ink:#1c2326;--quiet:#525b66;--line:#d3dadb;--accent:#0f766e;--tint:#e8f3f1;--alert:#a3261b;--on:#fff;
+--intuition:#1d5fa8;--analogy:#8a5600;--takeaway:#6b3fa0;--worked:#2f6b3a;
 --body:Charter,"Iowan Old Style","Source Serif 4",Georgia,serif;--ui:"Avenir Next","Segoe UI",system-ui,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-[data-theme=dark]{color-scheme:dark;--bg:#15191b;--soft:#1f2527;--ink:#e6eaea;--quiet:#a9b3b6;--line:#3a4447;--accent:#5fc9bd;--tint:#1c312f;--alert:#ff9d92}
+[data-theme=dark]{color-scheme:dark;--bg:#15191b;--soft:#1f2527;--ink:#e6eaea;--quiet:#a9b3b6;--line:#3a4447;--accent:#5fc9bd;--tint:#1c312f;--alert:#ff9d92;--on:#10201e;--intuition:#8dbcf5;--analogy:#e9b663;--takeaway:#c9a6f2;--worked:#8fd19b}
 *{box-sizing:border-box}
 html{scroll-padding-top:4.5rem}
 body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.6 var(--body);overflow-wrap:break-word}
@@ -40,13 +41,19 @@ footer{border-top:1px solid var(--line);padding-top:1.5rem;color:var(--quiet);fo
 .added{display:inline-block;font-size:.8rem;font-weight:600;line-height:1.4;padding:0 .4rem;border:1px solid var(--accent);border-radius:4px;color:var(--accent);background:var(--bg)}
 .unclear{color:var(--alert);font-weight:600}
 .callout,.quiz,.speaker{margin:1.5rem 0;padding:1rem 1.25rem;border-radius:8px;border:1px solid var(--line)}
-.callout{background:var(--tint);border-color:var(--accent)}.caution{border-width:2px}
+header{background:var(--accent);color:var(--on);border-radius:10px;padding:1.5rem;margin-bottom:1.5rem;font-family:var(--ui)}header p{margin:0}
+.intuition{--k:var(--intuition)}.analogy{--k:var(--analogy)}.definition{--k:var(--accent)}.caution{--k:var(--alert)}.takeaway{--k:var(--takeaway)}.note{--k:var(--quiet)}.worked{--k:var(--worked)}
+.callout{border-color:var(--k);background:color-mix(in srgb,var(--k) 6%,var(--bg))}.callout>.label,.kind{color:var(--k)}
+.steps{list-style:none;padding:0;counter-reset:s}.steps>li{counter-increment:s;margin-bottom:1rem}.steps>li>p:first-child::before{content:"Step " counter(s) ". ";font-family:var(--ui);font-weight:600;color:var(--k)}
+.flow{list-style:none;padding:0;margin:0 auto;max-width:34rem}.flow li{border:1px solid var(--accent);border-radius:8px;background:var(--tint);padding:.6rem 1rem;text-align:center}
+.flow li+li{margin-top:2.2rem;position:relative}.flow li+li::before{content:"\2193";position:absolute;top:-2.1rem;left:0;right:0;color:var(--accent);font-size:1.3rem;line-height:1.9rem}
+.bars{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:.5rem .75rem;margin:0}.bars dt{text-align:right}.bars dd{margin:0;display:flex;align-items:center;gap:.5rem}.bars span{height:1rem;background:var(--accent);border-radius:0 3px 3px 0;min-width:2px}
 .speaker{background:var(--soft);border-style:dashed;border-color:var(--quiet)}
 .label{font-weight:600;margin-bottom:.4rem}
 .callout>:last-child,.quiz>:last-child,.speaker>:last-child{margin-bottom:0}
 .options{list-style:lower-alpha;padding-left:1.75rem}
 .answer summary{cursor:pointer;font-weight:600;color:var(--accent);padding:.25rem 0}
-.blank{height:6rem;border-bottom:1px solid var(--quiet)}
+.blank.tall{height:12rem}.blank{height:6rem;border-bottom:1px solid var(--quiet)}
 code,pre{font-family:var(--mono);font-size:.92em}
 :not(pre)>code{background:var(--soft);padding:.1em .3em;border-radius:4px}
 figure{margin:1.5rem 0}
@@ -79,7 +86,8 @@ main{padding-top:1.5rem}}
 <div class="page">
 <nav aria-label="Contents"><details open><summary>Contents</summary><ol>%%TOC%%</ol></details></nav>
 <main id="main">
-<h1>%%TITLE%%</h1><p class="source">%%EDITION%%</p>
+<header><p>Study notes</p><h1>%%TITLE%%</h1><p>%%EDITION%%</p></header>
+%%GUIDE%%
 <div class="tools"><input id="find" type="search" placeholder="Search these notes" aria-label="Search these notes">
 <button type="button" id="fold">Collapse all</button><button type="button" id="theme" aria-pressed="false">Dark theme</button>
 <div class="status" id="status" role="status"></div></div>

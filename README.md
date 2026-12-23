@@ -35,13 +35,17 @@ The first start creates `.venv` in this folder and installs the packages in `req
 
 **What is sent to the AI:** the text of your files. Speaker notes and image files are not sent.
 
-- Claude uses the settings in `~/.claude/settings.json`. If `ANTHROPIC_BASE_URL` is set there, the text goes through that gateway, and `ANTHROPIC_MODEL` decides which model writes the notes. Speed and quality depend on it.
+- Claude uses your Claude sign-in directly with the Sonnet model. Gateway and model settings in `~/.claude/settings.json` are ignored, because a gateway model can return placeholder text. Usage counts towards your Claude plan.
 - Codex runs without your personal Codex settings, so it uses your ChatGPT sign-in directly.
 
 | Edition | Speaker notes | Quiz answers | Source references |
 |---|---|---|---|
 | Teacher | Shown word for word | Shown | Yes |
 | Student | Left out | Blank space | Yes |
+
+**In the notes:** each topic gets plain-words, analogy, definition, common-trap and takeaway boxes where they help, worked solutions with every step, flow and bar diagrams, quizzes, and a table of key terms and symbols.
+
+**Question papers:** the teacher edition teaches the concept and solves every question. The student edition keeps the questions and leaves space for answers. The solutions are written by the AI, not an official answer key.
 
 Anything the AI contributed is labelled **Added**. Unreadable source content is marked **[unclear]**. `coverage.txt` lists slides, pages or sections that the notes do not use, or use only partly. When an answer leaves out more than half of the words of any part, the app asks the AI once more.
 
@@ -88,7 +92,7 @@ You can also run the command yourself:
 - **LaTeX:** Chinese, Japanese, Arabic, Indian scripts and emoji cannot be printed with pdfLaTeX here. The LaTeX shows a character code. The HTML is not affected.
 - **AI mistakes:** the source references and "Added" labels are written by the AI. Check important facts before class.
 - **Codex:** it runs read-only, but it can still read files on this Mac. Use Claude for files you do not trust; it runs with no tools.
-- **Time:** in testing, one AI call took 15 to 50 seconds on most runs, and nearly 5 minutes once. A long file needs several calls. A call stops after 10 minutes.
+- **Time:** in testing, one AI call took 15 to 50 seconds on most runs, and nearly 5 minutes once. A long file needs several calls. A call stops after 15 minutes.
 - **Sandboxed sessions:** the skill starts another AI command, so Claude Code or Codex may ask to run it outside the sandbox.
 
 ## Tests

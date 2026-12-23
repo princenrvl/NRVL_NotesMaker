@@ -14,7 +14,8 @@ def find(name):
 
 
 def child_env():
-    """PATH that includes the known places; drops the marker that blocks claude inside claude."""
-    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
+    """PATH that includes the known places. Drops the marker that blocks claude inside claude, and gateway or model overrides."""
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")
+           and not (k.startswith("ANTHROPIC_") and k.endswith("MODEL"))}
     env["PATH"] = os.pathsep.join([env.get("PATH", "")] + _EXTRA)
     return env
