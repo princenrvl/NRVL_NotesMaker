@@ -30,6 +30,8 @@ ul.files{list-style:none;margin:1rem 0 0;padding:0}.files li{padding:.6rem 0;bor
 .files strong{display:block}.bad{color:var(--alert)}
 fieldset{border:0;margin:0 0 1rem;padding:0}legend{font-weight:600;padding:0;margin-bottom:.25rem}
 fieldset label{display:inline-flex;gap:.4rem;align-items:center;margin-right:1rem;padding:.25rem 0}input[type=radio]{accent-color:var(--accent);width:1.1rem;height:1.1rem}
+.field{display:block;font-weight:600;margin:0 0 .75rem}.field input,.field select{display:block;width:100%;margin-top:.25rem;font:inherit;padding:.5rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}
+#more{margin-bottom:1rem}#more #find{margin:.75rem 0}
 .notice{background:var(--tint);border-radius:6px;padding:.6rem .8rem;margin:0 0 1rem}
 .row{display:flex;flex-wrap:wrap;gap:.5rem}
 progress{width:100%;height:.75rem;accent-color:var(--accent);margin-top:1rem}
@@ -59,8 +61,14 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <fieldset><legend>Output</legend>
 <label><input type="radio" name="output" value="both" checked>Both</label><label><input type="radio" name="output" value="latex">LaTeX</label><label><input type="radio" name="output" value="html">HTML</label></fieldset>
 <fieldset><legend>AI provider</legend>
-<label><input type="radio" name="provider" value="claude" checked>Claude</label><label><input type="radio" name="provider" value="codex">Codex</label></fieldset>
-<p class="notice">The text of your files is sent to the AI provider you select: Anthropic for Claude, OpenAI for Codex. It uses your sign-in and counts towards your plan. Speaker notes and image files are not sent.</p>
+<label><input type="radio" name="provider" value="claude" checked>Claude</label><label><input type="radio" name="provider" value="codex">Codex</label><label><input type="radio" name="provider" value="local">Local model</label><label><input type="radio" name="provider" value="api">Free web API</label></fieldset>
+<div id="more" hidden>
+<div id="only-api"><label class="field">Service<select id="service"><option value="gemini">Google Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter (free models)</option><option value="">Other address</option></select></label>
+<label class="field" id="f-address" hidden>API address<input id="address" type="url" placeholder="https://example.com/v1" autocomplete="off" spellcheck="false"></label>
+<label class="field">API key<input id="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="keyhelp"></label>
+<p class="small" id="keyhelp"><span id="getkey"></span> The key stays in this page until you close or reload it. The app never saves it.</p></div>
+<button id="find">Find models</button><label class="field" id="f-model" hidden>Model<select id="model"></select></label><p class="small" id="found" role="status"></p></div>
+<p class="notice" id="notice"></p>
 <div class="row"><button class="main" id="go" disabled>Generate notes</button><button id="cancel" hidden>Cancel</button></div>
 <progress id="prog" max="1" value="0" hidden aria-label="Progress"></progress><p class="small" id="msg" role="status"></p>
 <div class="error" id="err" role="alert" hidden></div></section>
@@ -91,15 +99,46 @@ async function api(url, opt) {
   if (!r.ok) throw Error(type.includes('html') && r.status !== 403 ? `The app reported an error (${r.status}).` : data.error);
   return data;
 }
+const NOTICE = {
+  claude: 'The text of your files is sent to Anthropic. It uses your Claude sign-in and counts towards your plan.',
+  codex: 'The text of your files is sent to OpenAI. It uses your ChatGPT sign-in and counts towards your plan.',
+  local: 'The text of your files stays on this computer. A local model is slower and makes more mistakes, so check the notes with care.',
+  api: 'The text of your files is sent to the service you choose. Free services may use or review it: Google says it does for free Gemini use. Do not send private or student data.'};
+const KEYS = {gemini: 'aistudio.google.com', groq: 'console.groq.com', openrouter: 'openrouter.ai'};
+const service = () => $('service').value || $('address').value.trim();
+function pickModel(list) {
+  $('model').replaceChildren(...list.map(m => { const o = el('option', m.server ? `${m.model} (${m.server})` : m.model); o.value = JSON.stringify(m); return o; }));
+  $('f-model').hidden = !list.length; $('found').textContent = ''; sync();
+}
+let search = 0;
+async function find() {
+  const mine = ++search, provider = radio('provider'); pickModel([]); $('found').textContent = 'Looking for models…';
+  try {
+    const d = await api('/api/models', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({provider, service: service(), key: $('key').value.trim()})});
+    if (mine !== search) return;
+    pickModel(d.models);
+    $('found').textContent = d.models.length ? `${d.models.length} model${d.models.length === 1 ? '' : 's'} found.` : provider === 'local' ? 'No local model was found. Start Ollama, LM Studio or llama-server with a model, then select Find models. The README explains the setup.' : 'This service lists no usable model for your key.';
+  } catch (e) { if (mine === search) $('found').textContent = e.message; }
+}
+function provider() {
+  search++; pickModel([]);
+  $('more').hidden = !['local', 'api'].includes(radio('provider')); $('only-api').hidden = radio('provider') !== 'api';
+  $('f-address').hidden = $('service').value !== '';
+  $('getkey').textContent = $('service').value ? `Get a free key at ${KEYS[$('service').value]}. Limits apply.` : 'Leave the key empty if the address does not need one.';
+  if (radio('provider') === 'local' && !busy) find();
+}
+$('find').onclick = find; $('service').onchange = () => { $('key').value = ''; provider(); }; $('address').oninput = $('key').oninput = () => { search++; pickModel([]); };
 function sync() {
-  const missing = tools[radio('provider')] === false;
-  $('go').disabled = !ready || busy || missing;
+  const missing = tools[radio('provider')] === false, web = !$('more').hidden;
+  $('notice').textContent = NOTICE[radio('provider')] + ' Speaker notes and image files are not sent' + (radio('provider') === 'local' ? ' to the model.' : '.');
+  $('go').disabled = !ready || busy || missing || (web && !$('model').value);
+  ['service', 'address', 'key', 'model', 'find'].forEach(i => { $(i).disabled = busy; });
   $('cancel').hidden = !busy; $('pick').disabled = busy;
   document.querySelectorAll('[name=output],[name=provider]').forEach(i => { i.disabled = busy; });
-  if (!busy) fail(missing ? `The ${radio('provider')} command was not found on this Mac. Install it and sign in, or choose the other provider.` : '');
+  if (!busy) fail(missing ? `The ${radio('provider')} command was not found on this Mac. Install it and sign in, or choose another provider.` : '');
 }
-document.querySelectorAll('[name=provider]').forEach(i => i.onchange = sync);
-api('/api/status').then(t => { tools = t; if (!t.claude && t.codex) document.querySelector('[value=codex]').checked = true; sync();
+document.querySelectorAll('[name=provider]').forEach(i => i.onchange = () => { provider(); sync(); });
+api('/api/status').then(t => { tools = t; if (!t.claude) document.querySelector(t.codex ? '[value=codex]' : '[value=local]').checked = true; provider(); sync();
   if (!t.pandoc) fail('Pandoc is missing. It is needed for Word, HTML, Markdown and notebook files, and for equations. Install it with: brew install pandoc'); }).catch(e => fail(e.message));
 
 async function load(list) {
@@ -135,10 +174,11 @@ addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add(
 addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
 addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); load([...e.dataTransfer.files]); });
 
+const choice = () => { const m = JSON.parse($('model').value); return m.address ? {service: m.address, model: m.model} : {model: m.model}; };
 $('go').onclick = async () => {
   const id = job; busy = true; sync(); fail(); step(3); $('prog').hidden = false; $('prog').value = 0; $('msg').textContent = 'Starting';
   try {
-    await api('/api/generate/' + id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({output: radio('output'), provider: radio('provider')})});
+    await api('/api/generate/' + id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({output: radio('output'), provider: radio('provider'), ...($('more').hidden ? {} : {service: service(), key: radio('provider') === 'api' ? $('key').value.trim() : '', ...choice()})})});
     for (;;) {
       const j = await api('/api/job/' + id); $('msg').textContent = j.message; $('prog').value = j.fraction;
       if (j.state === 'running') { await new Promise(r => setTimeout(r, 700)); continue; }

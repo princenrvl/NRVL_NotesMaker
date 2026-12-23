@@ -20,15 +20,44 @@ Keep the app inside this folder. To open it from the Desktop or Dock, make an al
 |---|---|---|
 | Python 3.10 or newer | The app | [python.org](https://www.python.org/downloads/) |
 | Pandoc | Word, HTML, Markdown, notebooks, RTF and all equations | `brew install pandoc` |
-| `claude` or `codex`, signed in | Writing the notes | Run it once in Terminal and sign in |
+| One AI provider | Writing the notes | See [Choose an AI provider](#choose-an-ai-provider) |
 | `pdflatex` (optional) | PDF preview and compile check | Without it, use Overleaf |
 
-The first start creates `.venv` in this folder and installs the packages in `requirements.txt`. The app never asks for or stores API keys. It also finds the `codex` command inside ChatGPT.app.
+The first start creates `.venv` in this folder and installs the packages in `requirements.txt`. The app also finds the `codex` command inside ChatGPT.app.
+
+## Choose an AI provider
+
+You need only one of these.
+
+| Choice in the app | Cost | Your file text goes to | What you need |
+|---|---|---|---|
+| Claude | Your Claude plan | Anthropic | The `claude` command, signed in |
+| Codex | Your ChatGPT plan | OpenAI | The `codex` command, signed in |
+| Local model | Free | Nowhere, it stays on your computer | Ollama, LM Studio or `llama-server` |
+| Free web API | Free within the service's limits | The service you choose | An API key from Google Gemini, Groq or OpenRouter |
+
+**Local model with Ollama**
+
+1. Install it from [ollama.com](https://ollama.com).
+2. Download a model once, for example `ollama pull qwen3:8b` (5.2 GB). With 16 GB of memory, choose a model file of up to about 8 GB.
+3. In the app, choose **Local model**. If nothing is listed, select **Find models**.
+
+In LM Studio or `llama-server`, start the server on its usual port (1234 or 8080) and set the context length to 24576 or more. The app sets this itself for Ollama. For another port, choose **Free web API**, then **Other address**.
+
+**Free web API**
+
+1. Get a key from [Google AI Studio](https://aistudio.google.com), [Groq](https://console.groq.com) or [OpenRouter](https://openrouter.ai).
+2. In the app, choose **Free web API** and the service, paste the key and select **Find models**.
+3. Choose a model and generate.
+
+- **Your key:** the app never saves it. You paste it again after you reload the page.
+- **Privacy:** free services may use or review your text. [Google says it does](https://ai.google.dev/gemini-api/terms) for free Gemini use. Do not send private or student data.
+- **Cost:** for OpenRouter, the app lists only free models. With other services, a key with billing switched on can cost money.
 
 ## Use
 
 1. **Upload:** drop files or choose them. Several files make one set of notes. Unreadable files show the reason.
-2. **Options:** choose Both, LaTeX or HTML, and Claude or Codex.
+2. **Options:** choose Both, LaTeX or HTML, and the AI provider.
 3. **Generate:** progress shows the current part. Cancel stops the AI command at once.
 4. **Preview:** switch between HTML, LaTeX and PDF, and between the teacher and student editions.
 5. **Export:** copy or download. Everything is also saved in `output/`.
@@ -80,6 +109,8 @@ You can also run the command yourself:
 ./run.sh samples/kmeans.pptx --output both --provider claude --out ~/Desktop
 ```
 
+For a local model, use `--provider local`, and `--model NAME` if you have several. For a web API, put the key in the `NOTESMAKER_API_KEY` variable and use `--provider api --service gemini --model NAME`. The service is `gemini`, `groq`, `openrouter` or an https address.
+
 ## Known limits
 
 - **PPT (old PowerPoint):** needs LibreOffice. Without it, save the file as PPTX first.
@@ -92,7 +123,8 @@ You can also run the command yourself:
 - **LaTeX:** Chinese, Japanese, Arabic, Indian scripts and emoji cannot be printed with pdfLaTeX here. The LaTeX shows a character code. The HTML is not affected.
 - **AI mistakes:** the source references and "Added" labels are written by the AI. Check important facts before class.
 - **Codex:** it runs read-only, but it can still read files on this Mac. Use Claude for files you do not trust; it runs with no tools.
-- **Time:** in testing, one AI call took 15 to 50 seconds on most runs, and nearly 5 minutes once. A long file needs several calls. A call stops after 15 minutes.
+- **Time:** in testing, one AI call took 15 to 50 seconds on most runs, and nearly 5 minutes once. A long file needs several calls. A call stops after 15 minutes, or after 60 minutes with a local model or web API.
+- **Smaller models:** they make more mistakes and may leave content out. The app rejects near-empty notes and flags wrong arithmetic, but it cannot find a wrong explanation.
 - **Sandboxed sessions:** the skill starts another AI command, so Claude Code or Codex may ask to run it outside the sandbox.
 
 ## Tests

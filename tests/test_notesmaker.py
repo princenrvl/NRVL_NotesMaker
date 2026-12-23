@@ -299,3 +299,106 @@ def test_cancel_stops_the_ai_process(monkeypatch):
     with pytest.raises(gen.Cancelled):
         gen._call("claude", "x", stop, lambda s: None)
     assert time.monotonic() - start < 5
+
+
+# ---------- local models and web APIs ----------
+
+@pytest.fixture
+def ai_server():
+    """A small stand-in for Ollama, LM Studio and web APIs. `plan` holds (status, headers, body) for each answer."""
+    import http.server
+    import threading
+    state = {"plan": [], "seen": [], "ollama": False, "gone": threading.Event()}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+
+        def send(self, status, body, headers=()):
+            self.send_response(status)
+            for h in headers:
+                self.send_header(*h)
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def do_GET(self):
+            state["seen"].append((self.path, self.headers.get("Authorization"), None))
+            if self.path == "/v1/models":
+                return self.send(200, json.dumps({"data": [{"id": n} for n in ("small-chat", "text-embed", "big:120b-cloud")]}))
+            self.send(200 if state["ollama"] and self.path == "/api/version" else 404, '{"version": "1"}' if state["ollama"] else "no")
+
+        def do_POST(self):
+            state["seen"].append((self.path, self.headers.get("Authorization"), json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+            status, headers, body = state["plan"].pop(0)
+            if body == "HANG":
+                self.send(200, "")
+                self.wfile.flush()
+                self.connection.recv(1)
+                return state["gone"].set()
+            self.send(status, body, headers)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    state["base"] = f"http://127.0.0.1:{srv.server_port}/v1"
+    yield state
+    srv.shutdown()
+
+
+def sse(text, reason="stop"):
+    parts = [{"choices": [{"delta": {"content": text[i:i + 7]}}]} for i in range(0, len(text), 7)] + [{"choices": [{"delta": {}, "finish_reason": reason}]}]
+    return ": hello\n\n" + "".join(f"data: {json.dumps(p)}\n\n" for p in parts) + "data: [DONE]\n\n"
+
+
+def ask(state, key="", cancel=None):
+    from notesmaker import web_ai
+    return web_ai.writer(state["base"], "small-chat", key)("the web API", "PROMPT", cancel, lambda s: None)
+
+
+def test_web_api_streams_and_falls_back(ai_server):
+    ai_server["plan"] = [(400, (), '{"error": {"message": "response_format is not supported"}}'), (200, (), sse('<think>{no}</think>```json\n{"title": "é"}\n```'))]
+    assert ask(ai_server, "sk-1") == {"title": "é"}
+    posts = [s for s in ai_server["seen"] if s[2]]
+    assert [p[2].get("response_format", {}).get("type") for p in posts] == ["json_schema", "json_object"]
+    assert all(p[1] == "Bearer sk-1" for p in posts) and "JSON Schema" in posts[0][2]["messages"][0]["content"]
+
+
+def test_web_api_errors_are_readable_and_hide_the_key(ai_server):
+    ai_server["plan"] = [(401, (), '{"error": {"message": "bad key sk-SECRET"}}')]
+    with pytest.raises(gen.GenerateError, match="did not accept the API key") as e:
+        ask(ai_server, "sk-SECRET")
+    assert "SECRET" not in str(e.value)
+    ai_server["plan"] = [(200, (), sse('{"title": ', "length"))]
+    with pytest.raises(gen.GenerateError, match="incomplete answer because it ran out of space"):
+        ask(ai_server)
+    ai_server["plan"] = [(429, (("Retry-After", "0"),), "{}")] * 3
+    with pytest.raises(gen.GenerateError, match="limit was reached"):
+        ask(ai_server)
+    from notesmaker import web_ai
+    with pytest.raises(gen.GenerateError, match="https"):
+        web_ai.models("http://example.com/v1", "sk-1")
+    with pytest.raises(gen.GenerateError, match="Could not reach"):
+        web_ai.models("http://127.0.0.1:9/v1")
+
+
+def test_ollama_gets_enough_context(ai_server):
+    ai_server["ollama"] = True
+    ai_server["plan"] = [(200, (), '{"message": {"content": "{\\"title\\""}}\n{"message": {"content": ": \\"T\\"}"}, "done": true, "done_reason": "stop"}\n')]
+    assert ask(ai_server) == {"title": "T"}
+    path, _, body = ai_server["seen"][-1]
+    assert path == "/api/chat" and body["options"]["num_ctx"] >= 16000 and body["format"] == gen.SCHEMA
+
+
+def test_cancel_stops_a_local_model(ai_server):
+    import threading
+    ai_server["plan"], cancel = [(200, (), "HANG")], threading.Event()
+    threading.Timer(0.5, cancel.set).start()
+    with pytest.raises(gen.Cancelled):
+        ask(ai_server, cancel=cancel)
+    assert ai_server["gone"].wait(3)
+
+
+def test_local_models_are_found_and_stay_local(ai_server, monkeypatch):
+    from notesmaker import web_ai
+    monkeypatch.setattr(web_ai, "LOCAL", {"Ollama": ai_server["base"], "LM Studio": "http://127.0.0.1:9/v1"})
+    assert [m["model"] for m in web_ai.local_models()] == ["small-chat"]
+    assert "call" in pipeline.choose("local") and pipeline.choose("claude") == {}
+    with pytest.raises(gen.GenerateError, match="No local model"):
+        pipeline.choose("local", "https://example.com/v1", "small-chat")

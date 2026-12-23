@@ -15,10 +15,10 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, make_response, redirect, request, send_file
 from werkzeug.serving import make_server
 
-from . import tools
+from . import tools, web_ai
 from .extract import ExtractError
 from .generate import Cancelled, GenerateError, make_chunks
-from .pipeline import OUTPUTS, convert, extract_all, zip_all
+from .pipeline import OUTPUTS, PROVIDERS, choose, convert, extract_all, zip_all
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = ROOT / ".work"
@@ -100,14 +100,26 @@ def api_extract():
         {"name": s.name, "parts": len(s.units), "images": len(s.images), "notes": sum(bool(u["notes"]) for u in s.units), "warnings": s.warnings} for s in sources])
 
 
+@app.post("/api/models")
+def api_models():
+    data = request.get_json(force=True)
+    try:
+        if data.get("provider") == "local":
+            return jsonify(models=web_ai.local_models())
+        return jsonify(models=[{"model": m} for m in web_ai.models(str(data.get("service") or ""), str(data.get("key") or ""))])
+    except GenerateError as exc:
+        return jsonify(error=str(exc)), 400
+
+
 @app.post("/api/generate/<jid>")
 def api_generate(jid):
     job, data = get_job(jid), request.get_json(force=True)
     output, provider = data.get("output"), data.get("provider")
-    if output not in OUTPUTS or provider not in ("claude", "codex"):
+    if output not in OUTPUTS or provider not in PROVIDERS:
         return jsonify(error="Choose an output type and an AI provider."), 400
     if not job["sources"]:
         return jsonify(error="None of these files can be used."), 400
+    choice = [str(data.get(k) or "") for k in ("service", "model", "key")]  # the key is never logged or saved
     with lock:
         if job["state"] == "running":
             return jsonify(error="These notes are already being made."), 409
@@ -116,7 +128,7 @@ def api_generate(jid):
     def work():
         try:
             result = convert(job["sources"], output, provider, ROOT / "output",
-                             lambda m, f: job.update(message=m, fraction=f), job["cancel"])
+                             lambda m, f: job.update(message=m, fraction=f), job["cancel"], **choose(provider, *choice))
             job.update(state="done", message="Done", fraction=1, result=result)
         except Cancelled:
             job.update(state="cancelled", message="Cancelled. No notes were saved.")

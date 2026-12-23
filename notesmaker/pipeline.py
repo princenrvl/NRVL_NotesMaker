@@ -8,13 +8,14 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import tools
+from . import tools, web_ai
 from .extract import ExtractError, extract
-from .generate import generate, student_edition
+from .generate import GenerateError, generate, student_edition
 from .inline import MathBank
 from .render_html import HtmlRenderer
 from .render_latex import LatexRenderer
 
+PROVIDERS = {"claude": "claude", "codex": "codex", "local": "the local model", "api": "the web API"}  # name: how messages call it
 OUTPUTS = {"latex": ("tex",), "html": ("html",), "both": ("tex", "html")}
 EDITIONS = ("teacher", "student")
 
@@ -39,9 +40,21 @@ def new_folder(parent, title):
     return folder
 
 
+def choose(provider, service="", model="", key=""):
+    """Extra arguments for convert(): claude and codex are commands; the others answer over HTTP."""
+    if provider in ("claude", "codex"):
+        return {}
+    if provider == "local":
+        found = [m for m in web_ai.local_models() if model in ("", m["model"]) and service in ("", m["address"])]
+        if not found:
+            raise GenerateError(web_ai.NO_LOCAL)
+        service, model = found[0]["address"], found[0]["model"]
+    return {"call": web_ai.writer(service, model, key)}
+
+
 def convert(sources, output, provider, out_parent, progress=lambda message, fraction: None, cancel=None, **kw):
     formats = OUTPUTS[output]
-    doc = generate(sources, provider, progress, cancel, **kw)
+    doc = generate(sources, PROVIDERS[provider], progress, cancel, **kw)
     progress("Building the files", 0.95)
     return build(doc, formats, out_parent, sources[0].image_dir, [w for s in sources for w in (f"{s.name}: {x}" for x in s.warnings)])
 

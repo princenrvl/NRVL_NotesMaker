@@ -1,5 +1,6 @@
 """Command line entry used by the skill. Runs the same conversion as the GUI."""
 import argparse
+import os
 import signal
 import sys
 import tempfile
@@ -7,14 +8,16 @@ from pathlib import Path
 
 from .extract import ExtractError
 from .generate import GenerateError
-from .pipeline import OUTPUTS, convert, coverage_text, extract_all
+from .pipeline import OUTPUTS, PROVIDERS, choose, convert, coverage_text, extract_all
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="run.sh", description="Turn teaching files into LaTeX notes, HTML notes, or both.")
     ap.add_argument("files", nargs="+", help="one or more files; they become one set of notes")
     ap.add_argument("--output", choices=OUTPUTS, default="both")
-    ap.add_argument("--provider", choices=("claude", "codex"), default="claude", help="AI command to use; file content is sent to it")
+    ap.add_argument("--provider", choices=PROVIDERS, default="claude", help="AI to use; file content is sent to it")
+    ap.add_argument("--service", default="", help="for --provider api: gemini, groq, openrouter, or an https address. The key is read from NOTESMAKER_API_KEY")
+    ap.add_argument("--model", default="", help="for --provider api or local: the model name")
     ap.add_argument("--out", default=".", help="folder to create the notes folder in (default: current folder)")
     args = ap.parse_args(argv)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so a stopped run also stops its AI command
@@ -25,7 +28,8 @@ def main(argv=None):
         if not sources:
             print("No readable files, so no notes were made.", file=sys.stderr)
             return 1
-        print(f"File content is sent to {args.provider}. Speaker notes are not sent.", flush=True)
+        where = {"local": "the model on this computer", "api": args.service}.get(args.provider, args.provider)
+        print(f"File content is sent to {where}. Speaker notes are not sent.", flush=True)
         last = [None]
 
         def progress(message, fraction):
@@ -34,7 +38,8 @@ def main(argv=None):
                 last[0] = part
                 print(part, flush=True)
         try:
-            result = convert(sources, args.output, args.provider, args.out, progress)
+            result = convert(sources, args.output, args.provider, args.out, progress,
+                             **choose(args.provider, args.service, args.model, os.environ.get("NOTESMAKER_API_KEY", "")))
         except (GenerateError, ExtractError) as exc:
             print(f"FAILED: {exc}", file=sys.stderr)
             return 1

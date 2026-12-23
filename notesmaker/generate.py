@@ -170,7 +170,7 @@ def _prompt(chunk, n, total, title, previous):
 def command(provider, tmp):
     exe = tools.find(provider)
     if not exe:
-        raise GenerateError(f"The {provider} command was not found on this Mac. Install it and sign in, or choose the other AI provider.")
+        raise GenerateError(f"The {provider} command was not found on this Mac. Install it and sign in, or choose another AI provider.")
     if provider == "claude":
         # safe-mode keeps personal hooks and plugins from changing the notes; no tools are available.
         # No settings files: a gateway or model set there can answer with placeholder text. This uses the Claude sign-in directly.
@@ -193,7 +193,7 @@ def _call(provider, prompt, cancel, tick):
                     if cancel and cancel.is_set():
                         raise Cancelled()
                     if time.monotonic() - start > TIMEOUT:
-                        raise GenerateError(f"{provider} took longer than {TIMEOUT // 60} minutes on one part, so it was stopped. Try again. If it repeats, use fewer files or the other AI provider.")
+                        raise GenerateError(f"{provider} took longer than {TIMEOUT // 60} minutes on one part, so it was stopped. Try again. If it repeats, use fewer files or another AI provider.")
                     tick(int(time.monotonic() - start))
                     time.sleep(0.3)
             finally:
@@ -236,7 +236,7 @@ def _explain(provider, detail):
     if any(s in low for s in ("not logged in", "/login", "401", "unauthorized", "authentication", "refresh token")):
         return f"{provider} is not signed in. Open Terminal, run `{provider}`, sign in, then try again."
     if any(s in low for s in ("usage limit", "rate limit", "limit reached", "hit your limit", "429", "quota")):
-        return f"{provider} says a usage limit was reached. Wait for it to reset or choose the other AI provider."
+        return f"{provider} says a usage limit was reached. Wait for it to reset or choose another AI provider."
     if any(s in low for s in ("could not resolve", "network", "connection", "unable to connect", "enotfound", "stream disconnected")):
         return f"{provider} could not reach its server. Check the internet connection and try again."
     return f"{provider} stopped with an error: " + ("\n".join(detail.splitlines()[-4:])[-600:] or "no details were given.")
@@ -373,7 +373,7 @@ def generate(sources, provider, progress=lambda message, fraction: None, cancel=
         _, new_title, new = best
         if kept("\n".join(text for _, text in chunk), new) < EMPTY:
             raise GenerateError(f"{provider} returned almost nothing from your file, so no notes were saved. "
-                                "Try again, or choose the other AI provider.")
+                                "Try again, or choose another AI provider.")
         title = title or new_title
         sections += new
     return assemble(title or "Notes", sections, units, images)
