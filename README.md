@@ -66,7 +66,7 @@ In LM Studio or `llama-server`, start the server on its usual port (1234 or 8080
 ## Use
 
 1. **Upload:** drop files or choose them. Several files make one set of notes. Unreadable files show the reason.
-2. **Options:** choose Both, LaTeX or HTML, and the AI provider.
+2. **Options:** choose Both, LaTeX or HTML, and the AI provider. Open **Your branding** to add your college, course, name and logo. They are saved on this Mac and are not sent to the AI.
 3. **Generate:** progress shows the current part. Cancel stops the AI command at once.
 4. **Preview:** switch between HTML, LaTeX and PDF, and between the teacher and student editions.
 5. **Export:** copy or download. Everything is also saved in `Documents/NRVL_NotesMaker`, or in `output/` when you run from source.
@@ -81,9 +81,19 @@ In LM Studio or `llama-server`, start the server on its usual port (1234 or 8080
 | Teacher | Shown word for word | Shown | Yes |
 | Student | Left out | Blank space | Yes |
 
+**Study aids for students**, made from the finished notes with no extra AI call:
+
+| File | What it is |
+|---|---|
+| `practice-student.html` | Flashcards, and a quiz that keeps score and names the topics to read again |
+| `revision-sheet-student` | One A4 page with formulas, key points, definitions, common traps and terms |
+| `flashcards-student.txt` | The same cards for [Anki](https://apps.ankiweb.net). In Anki, choose **File > Import** |
+
+The practice page and the Anki file include the answers to the quiz questions that the app wrote. They never use questions or solutions from your files. The score is not saved: it starts again when the page is reloaded.
+
 **In the notes:** each topic gets plain-words, analogy, definition, common-trap and takeaway boxes where they help, worked solutions with every step, flow and bar diagrams, quizzes, and a table of key terms and symbols.
 
-**Question papers:** the teacher edition teaches the concept and solves every question. The student edition keeps the questions and leaves space for answers. The solutions are written by the AI, not an official answer key.
+**Question papers:** the teacher edition teaches the concept and solves every question. The student edition keeps the questions and leaves space for answers. The solutions are written by the AI, not an official answer key. If the AI does not mark a solution clearly, the student edition hides everything except the question, and a warning names the question.
 
 Anything the AI contributed is labelled **Added**. Unreadable source content is marked **[unclear]**. `coverage.txt` lists slides, pages or sections that the notes do not use, or use only partly. When an answer leaves out more than half of the words of any part, the app asks the AI once more.
 

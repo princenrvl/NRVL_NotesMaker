@@ -314,6 +314,7 @@ def kept(text, sections):
     return len(source & notes) / len(source) if len(source) >= 5 else 1.0
 
 
+GLOSSARY = "Key terms and symbols"  # title of the section that assemble() adds
 THIN = 0.5    # below this, ask once more and report the part as partly used
 EMPTY = 0.2   # below this for a whole call, the answer is not usable notes
 
@@ -323,16 +324,47 @@ def _formulas(block):
     return [block] if block["type"] == "equation" else block["steps"] if block["type"] == "worked" else []
 
 
+def _question(unit):
+    """"Q3" for a unit that is a question of a paper, else None."""
+    m = re.search(r", (Q[a-z]*\.?\s*\d+)$", unit["label"])
+    return m and m[1]
+
+
+def hide_solutions(sections, units):
+    """Mark solutions that the AI did not label, so students never see them. Returns a warning for each doubtful question."""
+    asked = {u["id"]: _question(u) for u in units if _question(u)}
+    having = lambda origin: {i for s in sections for i in s["source_ids"] if any(b["origin"] == origin for b in s["blocks"])}
+    solved = having("answer")
+    for s in sections:
+        ids = [i for i in s["source_ids"] if i in asked]
+        if not ids:
+            continue
+        labelled, solving = all(i in solved for i in ids), False
+        for b in s["blocks"]:
+            if b["origin"] == "source" and b["type"] not in ("callout", "worked", "flow"):  # the question itself
+                solving = False
+            elif b["type"] in ("worked", "flow") or b["origin"] == "answer" or not labelled:
+                solving = True
+            if solving:  # also what follows a solution: its traps, summary and quiz repeat the result
+                b["origin"] = "answer"
+    used = {i for s in sections for i in s["source_ids"] if s["blocks"]}
+    return [f"The AI did not mark its solution to {q}. To be safe, the student edition shows only the question. Check it before you share it."
+            for i, q in asked.items() if i in used - solved] + \
+           [f"The text of {q} is missing from the notes. Give students the question paper too." for i, q in asked.items() if i in used - having("source")]
+
+
 def problems(sections, units):
     """Faults that code can prove. The AI gets one chance to fix them."""
     found = [f"Wrong arithmetic: {m}. Recompute it and every result that depends on it."
              for s in sections for b in s["blocks"] for f in _formulas(b) for m in mistakes(f["latex"])]
     for u in units:
-        if re.search(r", Q[a-z]*\.?\s*\d+$", u["label"]):
+        if _question(u):
             mine = [b for s in sections if u["id"] in s["source_ids"] for b in s["blocks"]]
             if not any(b["origin"] == "answer" for b in mine):
                 found.append(f'The solution to {u["label"].split(", ")[-1]} is missing, or its blocks do not have origin "answer". '
                              'Every block of a solution needs origin "answer".')
+            if mine and not any(b["origin"] == "source" for b in mine):
+                found.append(f'{_question(u)} is not restated. Start its section with the full question, origin "source".')
     return found
 
 
@@ -382,6 +414,7 @@ def generate(sources, provider, progress=lambda message, fraction: None, cancel=
 def assemble(title, sections, units, images):
     """Add what must never depend on the AI: source labels, speaker notes, missed images, coverage."""
     by_id = {u["id"]: u for u in units}
+    warnings = hide_solutions(sections, units)
     used, noted, shown = set(), set(), {b["image_id"] for s in sections for b in s["blocks"] if b["type"] == "image"}
     out, terms, symbols = [], {}, {}
     for s in sections:
@@ -407,12 +440,13 @@ def assemble(title, sections, units, images):
     tables = [{"type": "table", "origin": "added", "caption": "", "header": [head, "Meaning"], "rows": list(found.values())}
               for head, found in (("Term", terms), ("Symbol", symbols)) if found]
     if tables:
-        out.append({"title": "Key terms and symbols", "sources": [], "blocks": tables, "notes": []})
+        out.append({"title": GLOSSARY, "sources": [], "blocks": tables, "notes": []})
     rest = [{"label": u["label"], "text": u["notes"]} for u in units if u["notes"] and u["id"] not in noted]
     if rest:
         out.append({"title": "Other speaker notes", "sources": [], "blocks": [], "notes": rest})
     withtext = [u for u in units if u["text"]]
-    warnings = [p for p in problems(sections, withtext) if p.startswith("The solution")]
+    missing = {i for u in withtext if _question(u) and u["id"] not in used for i in [_question(u)]}
+    warnings += [f"There is no solution to {q}." for q in sorted(missing)]
     for s in sections:
         for b in s["blocks"]:
             for f in _formulas(b):

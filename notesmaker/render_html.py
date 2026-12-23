@@ -4,6 +4,7 @@ import re
 from html import escape
 from pathlib import Path
 
+from .brand import LOGO
 from .generate import CALLOUTS, reading_guide
 from .inline import parse
 
@@ -101,6 +102,14 @@ class HtmlRenderer:
             answer = f'<details class="answer"><summary>Show answer</summary><p><strong>{self.inline(b["answer"])}</strong></p>{self.paras(b["explanation"])}</details>'
         return f'<aside class="quiz"><p class="label">Check yourself {tag}</p>{self.paras(b["question"])}{options}{answer}</aside>'
 
+    def brand(self):
+        b, path = self.doc.get("brand") or {}, self.image_dir / LOGO
+        lines = [f"<strong>{escape(b['college'])}</strong>" if b.get("college") else "", escape(" · ".join(filter(None, [b.get("course"), b.get("teacher")])))]
+        text = "<br>".join(filter(None, lines))
+        data = base64.b64encode(path.read_bytes()).decode() if path.is_file() else ""
+        img = f'<img alt="Logo" src="data:image/png;base64,{data}">' if data else ""
+        return f'<div class="brand">{img}<p>{text}</p></div>\n' if img or text else ""
+
     def render(self):
         toc, body = [], []
         for n, s in enumerate(self.doc["sections"], 1):
@@ -116,6 +125,6 @@ class HtmlRenderer:
             guide = f'<p class="guide"><strong>How to read these notes.</strong> {guide}. <span class="added">Added</span> marks anything that is not in the source.</p>'
         plain = re.sub(r"\\\(|\\\)|\*\*|`", "", self.doc["title"])
         values = {"TITLE_TEXT": escape(plain), "TITLE": self.inline(self.doc["title"]), "TOC": "".join(toc), "BODY": "\n".join(body),
-                  "GUIDE": guide,
+                  "GUIDE": guide, "BRAND": self.brand(),
                   "EDITION": "Teacher edition" if self.edition == "teacher" else "Student edition"}
         return re.sub(r"%%(\w+)%%", lambda m: values[m[1]], TEMPLATE.read_text("utf-8"))

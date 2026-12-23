@@ -1,3 +1,4 @@
+import io
 import json
 import shutil
 import subprocess
@@ -8,7 +9,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from notesmaker import extract as ex, generate as gen, pipeline, tools
+from notesmaker import brand, extract as ex, extras, generate as gen, pipeline, tools
 from notesmaker.inline import MathBank, clean_math
 from notesmaker.render_latex import escape, escape_code
 
@@ -402,3 +403,117 @@ def test_local_models_are_found_and_stay_local(ai_server, monkeypatch):
     assert "call" in pipeline.choose("local") and pipeline.choose("claude") == {}
     with pytest.raises(gen.GenerateError, match="No local model"):
         pipeline.choose("local", "https://example.com/v1", "small-chat")
+
+
+# ---------- study aids and branding ----------
+
+def aids_doc():
+    """A lesson and a graded question. SECRET marks what only the teacher may see."""
+    q = lambda origin, answer, options=(): {"type": "quiz", "origin": origin, "question": 'Is \\( k \\) "chosen"?', "options": list(options), "answer": answer, "explanation": "Because."}
+    box = lambda kind, title, text, origin="source": {"type": "callout", "origin": origin, "kind": kind, "title": title, "text": text}
+    lesson = [box("definition", "", "A group of close points. More detail follows here."), {"type": "equation", "origin": "source", "latex": r"J = \frac{1}{n}"},
+              box("caution", "Scale", "Forgetting to scale the data first, e.g. metres. It matters."), box("takeaway", "", "Scale first."),
+              q("added", "B. Yes", ["No", "Yes"]), q("added", "Not listed", ["No", "Yes"]), q("source", "SECRET-graded")]
+    solution = [box("definition", "Trick", "SECRET-definition", "answer"), {"type": "equation", "origin": "answer", "latex": "SECRET = 1"}, box("caution", "Marks", "SECRET-caution", "answer")]
+    table = {"type": "table", "origin": "added", "caption": "", "header": ["Term", "Meaning"], "rows": [["#tag <b>", "50% & more"], ["Clusters", "Same as above"]]}
+    sec = lambda title, blocks, notes=(): {"title": title, "sources": [], "blocks": blocks, "notes": list(notes)}
+    return {"title": "Clusters: a \\( k \\) lesson", "images": {}, "warnings": [], "coverage": {"total": 1, "unused": [], "partly": [], "unused_images": []},
+            "sections": [sec("Clusters", lesson, [{"label": "Slide 1", "text": "SECRET-note"}]), sec("Question 1", solution), sec(gen.GLOSSARY, [table])]}
+
+
+@pytest.fixture(scope="module")
+def aided(tmp_path_factory):
+    from PIL import Image
+    tmp = tmp_path_factory.mktemp("aids")
+    old, brand.FOLDER = brand.FOLDER, tmp / "saved"
+    try:
+        Image.new("RGB", (2000, 500), "navy").save(tmp / "logo.jpg")
+        with open(tmp / "logo.jpg", "rb") as fh:
+            brand.save({"college": "Arts & Science <College>", "course": "DS_101", "teacher": "A. Teacher"}, fh)
+        with pytest.raises(ValueError, match="PNG or JPG"):
+            brand.save({}, io.BytesIO(b"<svg onload='x()'/>"))
+        res = pipeline.build(aids_doc(), ("tex", "html"), tmp, tmp, brand=brand.load(), logo=brand.logo())
+        yield res, Path(res["folder"])
+    finally:
+        brand.FOLDER = old
+
+
+def test_student_files_never_hold_solutions(aided):
+    res, folder = aided
+    seen = 0
+    for p in folder.rglob("*student*"):
+        texts = [p.read_bytes()]
+        if p.suffix == ".zip":
+            with zipfile.ZipFile(p) as z:
+                texts = [z.read(n) for n in z.namelist()]
+        if p.suffix == ".pdf":
+            import pypdfium2
+            pdf = pypdfium2.PdfDocument(p)
+            texts = ["".join(page.get_textpage().get_text_range() for page in pdf).encode()]
+        assert not any(b"SECRET" in t for t in texts), p.name
+        seen += 1
+    assert seen >= 7
+    assert "SECRET-graded" in (folder / "notes-teacher.html").read_text()
+    assert "Not listed" not in (folder / "notes-student.html").read_text()  # quiz answers stay out of the student notes
+
+
+def test_cards_and_quiz(aided):
+    _, folder = aided
+    lines = (folder / "flashcards-student.txt").read_text().splitlines()
+    cards = [x.split("\t") for x in lines[3:]]
+    assert lines[:2] == ["#separator:tab", "#html:true"] and lines[2].startswith("#deck:Clusters: a k lesson")
+    assert [len(c) for c in cards] == [2] * 4  # a definition, one new term, two quiz questions; "Clusters" is not repeated
+    assert cards[1][0].startswith("&#35;tag &lt;b&gt;") and r"\(k\)" in cards[2][0] and '"' not in "".join(lines)
+    page = (folder / "practice-student.html").read_text()
+    assert page.count("data-right=1") == 1 and page.count('<article class="quiz"') == 2 and "%%" not in page
+
+
+def test_revision_sheet_is_one_page_when_full(tmp_path):
+    doc = aids_doc()
+    doc["sections"][0]["blocks"] += [{"type": "equation", "origin": "source", "latex": r"\begin{aligned}a_{%d} &= 1 \\ b &= \frac{2}{3} \\ c &= 4\end{aligned}" % i} for i in range(30)]
+    doc["sections"][-1]["blocks"][0]["rows"] = [[f"Term {i}", "A meaning of average length for one term."] for i in range(200)]
+    groups, left = extras.sheet(doc, MathBank(doc))
+    assert left > 0 and groups[0][0] == "Formulas"
+    res = pipeline.build(doc, ("tex",), tmp_path, tmp_path)
+    assert not res["warnings"]
+    if "sheet.pdf" in res["files"]:
+        import pypdfium2
+        assert len(pypdfium2.PdfDocument(Path(res["folder"], res["files"]["sheet.pdf"]))) == 1
+
+
+def test_branding(aided):
+    res, folder = aided
+    assert not res["warnings"]
+    page, tex = (folder / "notes-student.html").read_text(), (folder / "notes-student.tex").read_text()
+    assert "Arts &amp; Science &lt;College&gt;" in page and 'alt="Logo"' in page and r"Arts \& Science" in tex and r"DS\_101" in tex
+    with zipfile.ZipFile(folder / "overleaf-student.zip") as z:
+        assert f"images/{brand.LOGO}" in z.namelist()
+    from PIL import Image
+    assert max(Image.open(folder / "images" / brand.LOGO).size) <= 900
+
+
+def test_sentences_are_not_cut_inside_math():
+    assert extras._short("The mean uses every single value. It moves.") == "The mean uses every single value."
+    assert extras._short(r"Take the value \( a. B \) for all of it here") == r"Take the value \( a. B \) for all of it here"
+
+
+def test_unmarked_solutions_are_hidden(tmp_path):
+    p = tmp_path / "exam.md"
+    p.write_text("**Exam**\n\n**Q1**\n\nExplain.\n\n**Q2**\n\nCompute 5.\n\n**Q3**\n\nName it.\n")
+    units = ex.extract(p, "f1", tmp_path).units
+    para = lambda origin, text: {"type": "paragraph", "origin": origin, "text": text}
+    worked = {"type": "worked", "origin": "added", "title": "T", "problem": "SECRET", "steps": [], "answer": "SECRET", "check": ""}
+    sec = lambda n, *blocks: {"title": f"Question {n}", "source_ids": [f"f1u{n + 1}"], "blocks": list(blocks)}
+    note = {"type": "callout", "origin": "source", "kind": "note", "title": "", "text": "SECRET"}
+    doc = gen.assemble("Exam", [sec(1, para("source", "Explain."), para("added", "SECRET model answer"), note),
+                                sec(2, para("added", "The idea")), sec(2, para("source", "Compute 5."), worked, para("added", "SECRET again")),
+                                sec(3, para("added", "The concept"), para("answer", "SECRET"), para("added", "SECRET summary"))], units, {})
+    student = json.dumps(gen.student_edition(doc)["sections"])
+    assert "SECRET" not in student and "Explain." in student and "Compute 5." in student and "The concept" in student
+    text = " ".join(doc["warnings"])
+    assert "solution to Q1" in text and "solution to Q3" not in text and "text of Q3 is missing" in text
+
+
+def test_display_math_inside_a_sentence():
+    from notesmaker.inline import parse
+    assert ("math", "x^2") in parse(r"so \[ x^2 \] holds") and parse(r"`a\[1\]`") == [("code", r"a\[1\]")]

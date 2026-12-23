@@ -8,7 +8,8 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import tools, web_ai
+from . import extras, tools, web_ai
+from .brand import LOGO
 from .extract import ExtractError, extract
 from .generate import GenerateError, generate, student_edition
 from .inline import MathBank
@@ -18,6 +19,7 @@ from .render_latex import LatexRenderer
 PROVIDERS = {"claude": "claude", "codex": "codex", "local": "the local model", "api": "the web API"}  # name: how messages call it
 OUTPUTS = {"latex": ("tex",), "html": ("html",), "both": ("tex", "html")}
 EDITIONS = ("teacher", "student")
+AIDS = {"cards": "flashcards", "practice": "practice", "sheet": "revision-sheet"}  # study aids; safe for students
 
 
 def extract_all(files, image_dir):
@@ -52,19 +54,22 @@ def choose(provider, service="", model="", key=""):
     return {"call": web_ai.writer(service, model, key)}
 
 
-def convert(sources, output, provider, out_parent, progress=lambda message, fraction: None, cancel=None, **kw):
+def convert(sources, output, provider, out_parent, progress=lambda message, fraction: None, cancel=None, brand=None, logo=None, **kw):
     formats = OUTPUTS[output]
     doc = generate(sources, PROVIDERS[provider], progress, cancel, **kw)
     progress("Building the files", 0.95)
-    return build(doc, formats, out_parent, sources[0].image_dir, [w for s in sources for w in (f"{s.name}: {x}" for x in s.warnings)])
+    return build(doc, formats, out_parent, sources[0].image_dir, [w for s in sources for w in (f"{s.name}: {x}" for x in s.warnings)], brand, logo)
 
 
-def build(doc, formats, out_parent, image_dir, warnings=()):
-    """Render both editions into a new folder. Returns a summary for the GUI and the command line."""
+def build(doc, formats, out_parent, image_dir, warnings=(), brand=None, logo=None):
+    """Render both editions and the study aids into a new folder. Returns a summary for the GUI and the command line."""
+    doc = {**doc, "brand": {**(brand or {}), "logo": bool(logo)}}
     folder = new_folder(out_parent, doc["title"])
     warnings, files, lost = [*warnings, *doc.get("warnings", [])], {}, set()
-    if doc["images"]:
+    if doc["images"] or logo:
         (folder / "images").mkdir()
+        if logo:
+            shutil.copyfile(logo, folder / "images" / LOGO)
         for im in doc["images"].values():
             shutil.copyfile(Path(image_dir, im["file"]), folder / "images" / im["file"])
     bank = MathBank(doc)
@@ -82,6 +87,18 @@ def build(doc, formats, out_parent, image_dir, warnings=()):
             path = folder / f"notes-{edition}.{fmt}"
             path.write_text(text, encoding="utf-8")
             files[f"{edition}.{fmt}"] = path.name
+    aids = {"cards.txt": extras.anki(doc, bank) if extras.cards(doc) or extras.quizzes(doc) else None}
+    if "html" in formats:
+        aids.update({"practice.html": extras.practice_html(doc, bank, folder / "images"), "sheet.html": extras.sheet_html(doc, bank, folder / "images")})
+    if "tex" in formats:
+        aids["sheet.tex"], missing = extras.sheet_tex(doc, bank)
+        lost |= missing
+    for key, text in aids.items():
+        if text:
+            kind, _, ending = key.partition(".")
+            path = folder / f"{AIDS[kind]}-student.{ending}"
+            path.write_text(text, encoding="utf-8")
+            files[key] = path.name
     if lost:
         warnings.append("LaTeX cannot print these characters, so their codes are shown instead: " + " ".join(sorted(lost)[:20]))
     if "tex" in formats:
@@ -91,11 +108,14 @@ def build(doc, formats, out_parent, image_dir, warnings=()):
                 for im in sorted((folder / "images").glob("*")):
                     z.write(im, f"images/{im.name}")
             files[f"{edition}.zip"] = f"overleaf-{edition}.zip"
-            pdf, problem = compile_pdf(folder, edition)
+        for name in [*EDITIONS, "sheet"]:
+            if f"{name}.tex" not in files:
+                continue
+            pdf, problem = compile_pdf(folder, files[f"{name}.tex"][:-4])
             if pdf:
-                files[f"{edition}.pdf"] = pdf.name
+                files[f"{name}.pdf"] = pdf.name
             elif problem:
-                warnings.append(f"The {edition} LaTeX file did not compile: {problem}")
+                warnings.append(f"The {'revision sheet' if name == 'sheet' else name} LaTeX file did not compile: {problem}")
     (folder / "notes.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
     (folder / "coverage.txt").write_text(coverage_text(doc["coverage"]), encoding="utf-8")
     return {"title": doc["title"], "folder": str(folder), "files": files, "warnings": warnings, "coverage": doc["coverage"],
@@ -113,12 +133,11 @@ def coverage_text(c):
     return "\n".join(lines + ["", "Based on the sources the AI listed and a word check. Check important slides yourself."]) + "\n"
 
 
-def compile_pdf(folder, edition):
+def compile_pdf(folder, name):
     """Return (pdf path, problem). Both None when no compiler is installed."""
     exe = tools.find("pdflatex")
     if not exe:
         return None, None
-    name = f"notes-{edition}"
     with tempfile.TemporaryDirectory(prefix="notesmaker-") as tmp:
         shutil.copyfile(folder / f"{name}.tex", Path(tmp, f"{name}.tex"))
         if (folder / "images").is_dir():

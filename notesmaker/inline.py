@@ -8,8 +8,14 @@ _TOKEN = re.compile(r"`(?P<code>[^`\n]+)`|\\\((?P<math>.+?)\\\)|(?P<unclear>\[un
                     r"|\*\*(?P<bold>.+?)\*\*|(?<![\w*])\*(?=[^\s*])(?P<italic>[^*\n]+?)(?<=\S)\*(?![\w*])", re.S)
 
 
+def one_form(text):
+    r"""Some models write \[ ... \] inside a sentence. Read it as \( ... \), but leave code alone."""
+    return re.sub(r"(`[^`\n]+`)|\\\[(.+?)\\\]", lambda m: m[1] or rf"\({m[2].strip()}\)", text, flags=re.S)
+
+
 def parse(text):
     """Return [(kind, value)]; bold, italic and unclear hold a nested list."""
+    text = one_form(text)
     out, pos = [], 0
     for m in _TOKEN.finditer(text):
         if m.start() > pos:
@@ -117,7 +123,7 @@ class MathBank:
                 if kind == "math":
                     wanted[(v, False)] = None
                 elif isinstance(v, list):
-                    for m in re.findall(r"\\\((.+?)\\\)", value, re.S):
+                    for m in re.findall(r"\\\((.+?)\\\)", one_form(value), re.S):
                         wanted[(m, False)] = None
         elif isinstance(value, list):
             for v in value:

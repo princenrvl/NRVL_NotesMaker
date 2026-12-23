@@ -30,6 +30,7 @@ ul.files{list-style:none;margin:1rem 0 0;padding:0}.files li{padding:.6rem 0;bor
 .files strong{display:block}.bad{color:var(--alert)}
 fieldset{border:0;margin:0 0 1rem;padding:0}legend{font-weight:600;padding:0;margin-bottom:.25rem}
 fieldset label{display:inline-flex;gap:.4rem;align-items:center;margin-right:1rem;padding:.25rem 0}input[type=radio]{accent-color:var(--accent);width:1.1rem;height:1.1rem}
+#logo img{max-height:4rem;max-width:12rem;background:#fff;display:block;margin:.5rem 0}
 .field{display:block;font-weight:600;margin:0 0 .75rem}.field input,.field select{display:block;width:100%;margin-top:.25rem;font:inherit;padding:.5rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}
 #more{margin-bottom:1rem}#more #find{margin:.75rem 0}
 .notice{background:var(--tint);border-radius:6px;padding:.6rem .8rem;margin:0 0 1rem}
@@ -37,7 +38,7 @@ fieldset label{display:inline-flex;gap:.4rem;align-items:center;margin-right:1re
 progress{width:100%;height:.75rem;accent-color:var(--accent);margin-top:1rem}
 .error{border:1px solid var(--alert);color:var(--alert);border-radius:6px;padding:.6rem .8rem;margin:1rem 0 0;white-space:pre-wrap}
 .bar{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between;margin-bottom:1rem}
-[role=tablist]{display:flex;gap:.25rem}[role=tab][aria-selected=true],[role=tab][aria-selected=true]:hover:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+[role=tablist]{display:flex;flex-wrap:wrap;gap:.25rem}[role=tab][aria-selected=true],[role=tab][aria-selected=true]:hover:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
 .view{height:calc(100vh - 20rem);min-height:28rem;border:1px solid var(--line);border-radius:6px;overflow:auto;background:#fff}
 iframe{width:100%;height:100%;border:0;display:block}
 pre{margin:0;padding:1rem;font:1rem/1.5 var(--mono);white-space:pre-wrap;color:#1c2326}
@@ -68,6 +69,13 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <label class="field">API key<input id="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="keyhelp"></label>
 <p class="small" id="keyhelp"><span id="getkey"></span> The key stays in this page until you close or reload it. The app never saves it.</p></div>
 <button id="find">Find models</button><label class="field" id="f-model" hidden>Model<select id="model"></select></label><p class="small" id="found" role="status"></p></div>
+<details id="brand" style="margin:0 0 1rem"><summary>Your branding (optional)</summary>
+<label class="field" style="margin-top:.75rem">College or school<input id="b-college" maxlength="120"></label>
+<label class="field">Course<input id="b-course" maxlength="120" placeholder="DS101 Machine Learning"></label>
+<label class="field">Your name<input id="b-teacher" maxlength="120"></label>
+<div id="logo"><div class="row"><button id="b-pick">Choose logo</button><button id="b-remove" hidden>Remove logo</button></div><img id="b-img" alt="Your logo" hidden></div>
+<input id="b-file" type="file" accept="image/png,image/jpeg" hidden>
+<p class="small" id="b-msg" role="status">Shown at the top of new notes. Saved on this Mac, not sent to the AI.</p></details>
 <p class="notice" id="notice"></p>
 <div class="row"><button class="main" id="go" disabled>Generate notes</button><button id="cancel" hidden>Cancel</button></div>
 <progress id="prog" max="1" value="0" hidden aria-label="Progress"></progress><p class="small" id="msg" role="status"></p>
@@ -75,11 +83,13 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 </div>
 <section class="card" aria-labelledby="h-pre"><h2 id="h-pre">Preview</h2>
 <div class="bar">
-<div role="tablist" aria-label="Preview type"><button role="tab" id="t-html" aria-controls="view" aria-selected="true">HTML</button><button role="tab" id="t-tex" aria-controls="view" aria-selected="false" tabindex="-1">LaTeX</button><button role="tab" id="t-pdf" aria-controls="view" aria-selected="false" tabindex="-1">PDF</button></div>
+<div role="tablist" aria-label="Preview type"><button role="tab" id="t-html" aria-controls="view" aria-selected="true">HTML</button><button role="tab" id="t-tex" aria-controls="view" aria-selected="false" tabindex="-1">LaTeX</button><button role="tab" id="t-pdf" aria-controls="view" aria-selected="false" tabindex="-1">PDF</button><button role="tab" id="t-practice" aria-controls="view" aria-selected="false" tabindex="-1">Practice</button><button role="tab" id="t-sheet" aria-controls="view" aria-selected="false" tabindex="-1">Revision sheet</button></div>
 <fieldset style="margin:0"><legend class="small" style="float:left;margin:.25rem .75rem 0 0">Edition</legend>
 <label><input type="radio" name="edition" value="teacher" checked>Teacher</label><label><input type="radio" name="edition" value="student">Student</label></fieldset></div>
 <div class="view" id="view" role="tabpanel" tabindex="0" aria-labelledby="t-html"></div>
 <div id="export" hidden style="margin-top:1rem"><h2>Export</h2><div class="row" id="buttons"></div>
+<div id="aids"><h2 style="margin-top:1rem">For students</h2><div class="row" id="aidrow"></div>
+<p class="small">The practice page and flashcards include the answers to the app's own quiz questions, never the solutions to questions in your files. For Anki, use File, then Import.</p></div>
 <p class="small">The student edition leaves out speaker notes, quiz answers and solutions to questions in your files. Everything is also saved in <span id="where"></span></p>
 <details id="cov"><summary></summary><div></div></details>
 <details id="warn"><summary></summary><ul></ul></details></div></section>
@@ -174,10 +184,24 @@ addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add(
 addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
 addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); load([...e.dataTransfer.files]); });
 
+let saving = Promise.resolve();
+function brand(change) {  // no argument: only read what is saved
+  saving = saving.then(() => api('/api/brand', change && {method: 'POST', body: change})).then(b => {
+    if (!change) ['college', 'course', 'teacher'].forEach(k => { $('b-' + k).value = b[k]; }); else $('b-msg').textContent = 'Saved. New notes will show it.';
+    $('b-img').hidden = $('b-remove').hidden = !b.logo; if (b.logo) $('b-img').src = '/brand-logo?' + Date.now(); else $('b-img').removeAttribute('src');
+  }).catch(e => { $('b-msg').textContent = e.message; });
+}
+const brandForm = (name, value) => { const f = new FormData(); ['college', 'course', 'teacher'].forEach(k => f.append(k, $('b-' + k).value)); if (name) f.append(name, value); return f; };
+['college', 'course', 'teacher'].forEach(k => { $('b-' + k).onchange = () => brand(brandForm()); });
+$('b-pick').onclick = () => $('b-file').click(); $('b-remove').onclick = () => brand(brandForm('remove', 1));
+$('b-file').onchange = e => { const f = e.target.files[0]; if (f) brand(brandForm('logo', f)); e.target.value = ''; };
+brand();
+
 const choice = () => { const m = JSON.parse($('model').value); return m.address ? {service: m.address, model: m.model} : {model: m.model}; };
 $('go').onclick = async () => {
   const id = job; busy = true; sync(); fail(); step(3); $('prog').hidden = false; $('prog').value = 0; $('msg').textContent = 'Starting';
   try {
+    await saving;
     await api('/api/generate/' + id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({output: radio('output'), provider: radio('provider'), ...($('more').hidden ? {} : {service: service(), key: radio('provider') === 'api' ? $('key').value.trim() : '', ...choice()})})});
     for (;;) {
       const j = await api('/api/job/' + id); $('msg').textContent = j.message; $('prog').value = j.fraction;
@@ -206,16 +230,18 @@ function done() {
 }
 async function show() {
   document.querySelectorAll('[role=tab]').forEach(t => { const on = t.id === 't-' + tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
-  const v = $('view'), ed = radio('edition'), name = `${ed}.${tab}`; v.setAttribute('aria-labelledby', 't-' + tab);
+  const v = $('view'), ed = radio('edition'), name = tab === 'practice' ? 'practice.html' : tab === 'sheet' ? (result?.files['sheet.pdf'] ? 'sheet.pdf' : 'sheet.html') : `${ed}.${tab}`; v.setAttribute('aria-labelledby', 't-' + tab);
   const say = (h, ...ps) => { const d = el('div', null, 'empty'); d.append(el('h2', h), ...ps.map(p => el('p', p))); v.replaceChildren(d); };
   if (!result) return say('No notes yet', 'Add your files, choose the output, then select Generate notes. The notes appear here.');
   buttons(ed);
   if (result.files[name]) {
     if (tab === 'tex') { const text = await (await fetch(link(name))).text(); if (tab === 'tex' && ed === radio('edition')) v.replaceChildren(el('pre', text)); return; }
-    const f = el('iframe'); f.title = tab === 'pdf' ? 'PDF preview' : 'HTML notes preview';
-    if (tab === 'html') f.setAttribute('sandbox', 'allow-scripts allow-modals');
+    const f = el('iframe'); f.title = {pdf: 'PDF preview', html: 'HTML notes preview', practice: 'Practice preview', sheet: 'Revision sheet preview'}[tab];
+    if (name.endsWith('.html')) f.setAttribute('sandbox', 'allow-scripts allow-modals');
     f.src = link(name); return v.replaceChildren(f);
   }
+  if (tab === 'practice') return say('No practice page for these notes', result.files['teacher.html'] ? 'These notes have no key terms or quiz questions.' : 'Choose HTML or Both under Output and generate again.');
+  if (tab === 'sheet') return say('No revision sheet preview for these notes', result.files['sheet.tex'] ? 'The PDF was not made. Download the .tex below and compile it on Overleaf.' : 'These notes have no formulas, definitions or key points to collect.');
   if (tab !== 'pdf') return say(`No ${tab === 'tex' ? 'LaTeX' : 'HTML'} for these notes`, 'Choose Both under Output and generate again.');
   if (!result.files['teacher.tex']) return say('No PDF for these notes', 'The PDF is made from LaTeX. Choose LaTeX or Both under Output and generate again.');
   say(result.compiler ? 'The PDF could not be made' : 'No LaTeX on this Mac', result.compiler ? 'See the warnings below for the LaTeX error. The HTML notes are not affected.' : 'You can still make the PDF on Overleaf:',
@@ -231,10 +257,12 @@ function buttons(ed) {
   if (result.files[ed + '.html']) out.push(a(ed + '.html', 'Download .html'));
   if (result.files[ed + '.pdf']) out.push(a(ed + '.pdf', 'Download .pdf'));
   const all = a('all', 'Download All (.zip)'); all.classList.add('main'); out.push(all); b.replaceChildren(...out);
+  const aids = [['practice.html', 'Practice page'], ['sheet.pdf', 'Revision sheet .pdf'], ['sheet.html', 'Revision sheet .html'], ['sheet.tex', 'Revision sheet .tex'], ['cards.txt', 'Flashcards for Anki']].filter(([f]) => result.files[f]);
+  $('aids').hidden = !aids.length; $('aidrow').replaceChildren(...aids.map(([f, t]) => a(f, t)));
 }
-const tabs = ['html', 'tex', 'pdf'];
+const tabs = ['html', 'tex', 'pdf', 'practice', 'sheet'];
 tabs.forEach((t, i) => { $('t-' + t).onclick = () => { tab = t; show(); };
-  $('t-' + t).onkeydown = e => { const d = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (d) { tab = tabs[(i + d + 3) % 3]; show(); $('t-' + tab).focus(); } }; });
+  $('t-' + t).onkeydown = e => { const d = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (d) { tab = tabs[(i + d + tabs.length) % tabs.length]; show(); $('t-' + tab).focus(); } }; });
 document.querySelectorAll('[name=edition]').forEach(i => i.onchange = show);
 $('theme').onclick = e => { const dark = document.documentElement.dataset.theme !== 'dark'; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; e.target.textContent = dark ? 'Light theme' : 'Dark theme'; e.target.setAttribute('aria-pressed', dark); };
 $('quit').onclick = async () => { if (busy && !confirm('Notes are still being made. Quit and stop them?')) return; try { await api('/api/quit', {method: 'POST'}); } catch {} document.body.replaceChildren(el('p', 'NRVL_NotesMaker has stopped. You can close this tab.', 'empty')); };

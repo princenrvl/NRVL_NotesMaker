@@ -6,6 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import brand
 from .extract import ExtractError
 from .generate import GenerateError
 from .pipeline import OUTPUTS, PROVIDERS, choose, convert, coverage_text, extract_all
@@ -38,7 +39,7 @@ def main(argv=None):
                 last[0] = part
                 print(part, flush=True)
         try:
-            result = convert(sources, args.output, args.provider, args.out, progress,
+            result = convert(sources, args.output, args.provider, args.out, progress, brand=brand.load(), logo=brand.logo(),
                              **choose(args.provider, args.service, args.model, os.environ.get("NOTESMAKER_API_KEY", "")))
         except (GenerateError, ExtractError) as exc:
             print(f"FAILED: {exc}", file=sys.stderr)

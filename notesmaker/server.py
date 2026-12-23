@@ -15,7 +15,7 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, make_response, redirect, request, send_file
 from werkzeug.serving import make_server
 
-from . import tools, web_ai
+from . import brand, tools, web_ai
 from .extract import ExtractError
 from .generate import Cancelled, GenerateError, make_chunks
 from .pipeline import OUTPUTS, PROVIDERS, choose, convert, extract_all, zip_all
@@ -76,6 +76,21 @@ def icon():
     return send_file(ROOT / "assets" / "icon.svg")
 
 
+@app.route("/api/brand", methods=["GET", "POST"])
+def api_brand():
+    if request.method == "POST":
+        try:
+            brand.save(request.form, request.files.get("logo"), "remove" in request.form)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+    return jsonify(**brand.load(), logo=bool(brand.logo()))
+
+
+@app.get("/brand-logo")
+def brand_logo():
+    return send_file(brand.logo() or abort(404))
+
+
 @app.get("/api/status")
 def status():
     return jsonify({n: bool(tools.find(n)) for n in ("claude", "codex", "pandoc", "pdflatex")})
@@ -131,7 +146,7 @@ def api_generate(jid):
     def work():
         try:
             result = convert(job["sources"], output, provider, OUTPUT,
-                             lambda m, f: job.update(message=m, fraction=f), job["cancel"], **choose(provider, *choice))
+                             lambda m, f: job.update(message=m, fraction=f), job["cancel"], brand=brand.load(), logo=brand.logo(), **choose(provider, *choice))
             job.update(state="done", message="Done", fraction=1, result=result)
         except Cancelled:
             job.update(state="cancelled", message="Cancelled. No notes were saved.")

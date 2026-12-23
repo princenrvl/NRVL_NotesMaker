@@ -42,6 +42,7 @@ footer{border-top:1px solid var(--line);padding-top:1.5rem;color:var(--quiet);fo
 .unclear{color:var(--alert);font-weight:600}
 .callout,.quiz,.speaker{margin:1.5rem 0;padding:1rem 1.25rem;border-radius:8px;border:1px solid var(--line)}
 header{background:var(--accent);color:var(--on);border-radius:10px;padding:1.5rem;margin-bottom:1.5rem;font-family:var(--ui)}header p{margin:0}
+.brand{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin-bottom:1rem;font-family:var(--ui)}.brand p{margin:0}.brand img{height:4rem;max-width:12rem;object-fit:contain;background:#fff;border-radius:4px}
 .intuition{--k:var(--intuition)}.analogy{--k:var(--analogy)}.definition{--k:var(--accent)}.caution{--k:var(--alert)}.takeaway{--k:var(--takeaway)}.note{--k:var(--quiet)}.worked{--k:var(--worked)}
 .callout{border-color:var(--k);background:color-mix(in srgb,var(--k) 6%,var(--bg))}.callout>.label,.kind{color:var(--k)}
 .steps{list-style:none;padding:0;counter-reset:s}.steps>li{counter-increment:s;margin-bottom:1rem}.steps>li>p:first-child::before{content:"Step " counter(s) ". ";font-family:var(--ui);font-weight:600;color:var(--k)}
@@ -86,7 +87,7 @@ main{padding-top:1.5rem}}
 <div class="page">
 <nav aria-label="Contents"><details open><summary>Contents</summary><ol>%%TOC%%</ol></details></nav>
 <main id="main">
-<header><p>Study notes</p><h1>%%TITLE%%</h1><p>%%EDITION%%</p></header>
+%%BRAND%%<header><p>Study notes</p><h1>%%TITLE%%</h1><p>%%EDITION%%</p></header>
 %%GUIDE%%
 <div class="tools"><input id="find" type="search" placeholder="Search these notes" aria-label="Search these notes">
 <button type="button" id="fold">Collapse all</button><button type="button" id="theme" aria-pressed="false">Dark theme</button>

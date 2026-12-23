@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Revision sheet: %%TITLE_TEXT%%</title>
+<style>%%LOOK%%
+main{max-width:70rem;margin:0 auto;padding:1.5rem}
+.columns{columns:24rem 2;column-gap:2.5rem}
+section{border:0;padding:0 0 1rem}h2{display:block;font-size:1.2rem;color:var(--accent);break-after:avoid;margin:0 0 .4rem}
+ul{list-style:none;margin:0;padding:0}li{margin-bottom:.45rem;break-inside:avoid}.eq{margin:0;padding:.1rem 0}
+.print main,.print{max-width:none;margin:0}
+.print body{font-size:var(--fit,10pt);line-height:1.35}.print main{width:186mm;max-width:none;padding:0;margin:0}
+.print .columns{columns:2;column-gap:7mm}.print header{padding:3mm 4mm;margin-bottom:3mm}.print h1{font-size:1.5em}.print h2{font-size:1.15em;margin-bottom:.2em}
+.print section{padding-bottom:.4em}.print li{margin-bottom:.25em}.print footer{padding-top:.4em;font-size:.85em}.print .brand{margin-bottom:2mm}.print .brand img{height:12mm}.print .noprint{display:none}
+@page{size:A4;margin:12mm}
+</style>
+</head>
+<body>
+<main>
+%%BRAND%%<header><p>Revision sheet</p><h1>%%TITLE%%</h1></header>
+<p class="noprint"><button type="button" id="print">Print on one page</button></p>
+<div class="columns">%%BODY%%</div>
+<footer>%%LEFT%% Created by NRVL Apps</footer>
+</main>
+<script>
+// Finds the largest letter size that keeps the printed sheet on one A4 page.
+addEventListener('beforeprint', () => {
+  const root = document.documentElement, main = document.querySelector('main'); root.classList.add('print');
+  for (let size = 10.5; size >= 5; size -= .25) { root.style.setProperty('--fit', size + 'pt'); if (main.getBoundingClientRect().height < 262 * 96 / 25.4) break; }
+});
+addEventListener('afterprint', () => document.documentElement.classList.remove('print'));
+document.getElementById('print').onclick = () => print();
+</script>
+</body></html>

@@ -2,6 +2,7 @@
 import re
 import unicodedata
 
+from .brand import LOGO
 from .generate import reading_guide, CALLOUTS
 from .inline import parse
 
@@ -278,10 +279,20 @@ class LatexRenderer:
         size = r"\scriptsize" if n > 8 else r"\footnotesize" if n > 5 else r"\normalsize"
         return cap + f"{{{size}\\renewcommand{{\\arraystretch}}{{1.25}}\n\\begin{{longtable}}{{{spec}}}\n\\toprule\n{head}" + "\n".join(map(line, rows)) + "\n\\bottomrule\n\\end{longtable}}"
 
+    def brand(self, logo=True):
+        b = self.doc.get("brand") or {}
+        lines = [rf"{{\large\bfseries {escape(b['college'], self.lost)}}}" if b.get("college") else "",
+                 escape(" · ".join(filter(None, [b.get("course"), b.get("teacher")])), self.lost)]
+        text = r"\\ ".join(filter(None, lines))
+        image = rf"\IfFileExists{{images/{LOGO}}}{{\adjustbox{{valign=c,max height=1.6cm,max width=5cm}}{{\includegraphics{{images/{LOGO}}}}}\hspace{{12pt}}}}{{}}" if logo and b.get("logo") else ""
+        if not text and not image:
+            return ""
+        return rf"{{\noindent\sffamily {image}\begin{{minipage}}[c]{{0.65\linewidth}}\raggedright {text}\end{{minipage}}\par}}\medskip" + "\n\n"
+
     def render(self):
         title, edition = self.inline(self.doc["title"]), "Teacher edition" if self.edition == "teacher" else "Student edition"
         head = title if len(self.doc["title"]) < 60 else "Study notes"
-        out = [PREAMBLE + rf"\fancyhead[L]{{\small\sffamily {head}}}" + "\n" + rf"\fancyhead[R]{{\small\sffamily {edition}}}", r"\begin{document}",
+        out = [PREAMBLE + rf"\fancyhead[L]{{\small\sffamily {head}}}" + "\n" + rf"\fancyhead[R]{{\small\sffamily {edition}}}", r"\begin{document}", self.brand(),
                rf"\begin{{banner}}\sffamily{{\small STUDY NOTES}}\par\smallskip{{\Huge\bfseries\raggedright {title}\par}}\medskip {edition}\end{{banner}}"]
         guide = reading_guide(self.doc)
         if guide:

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Practice: %%TITLE_TEXT%%</title>
+<style>%%LOOK%%
+main{max-width:48rem;margin:0 auto;padding:1.5rem 1.5rem 4rem}
+h2{display:block;margin:0 0 1rem}
+.cards{padding-left:1.75rem}.cards.live{list-style:none;padding:0}
+.cards li{margin-bottom:1rem}.cards.live details{border:1px solid var(--accent);border-radius:10px;background:var(--tint);padding:1.5rem;min-height:11rem}
+.cards summary{cursor:pointer;font-weight:600;font-size:1.2rem}.cards details>p{margin:1rem 0 0}
+.go{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1rem 0 0;font-family:var(--ui)}
+.options button{width:100%;text-align:left;font-family:var(--body);margin:.2rem 0}.options button:disabled{color:var(--ink);cursor:default;background:var(--bg)}
+.options .right{border:2px solid var(--worked)!important}.options .wrong{border:2px solid var(--alert)!important}
+.mark{font-family:var(--ui);font-weight:600}.right .mark{color:var(--worked)}.wrong .mark{color:var(--alert)}
+#score{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:.6rem 0;font-family:var(--ui);z-index:2}
+</style>
+</head>
+<body>
+<main>
+%%BRAND%%<header><p>Practice</p><h1>%%TITLE%%</h1><p>%%PARTS%%, with answers</p></header>
+%%BODY%%
+<footer>Created by NRVL Apps</footer>
+</main>
+<script>
+(() => {
+  const $ = (s, r = document) => [...r.querySelectorAll(s)];
+  const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+  const button = (text, run) => { const b = make('button', text); b.type = 'button'; b.onclick = run; return b; };
+
+  const deck = $('.cards')[0];
+  if (deck) {
+    const all = [...deck.children]; let pile = all.slice(), known = 0;
+    const bar = make('div', '', 'go'), say = make('span'); say.setAttribute('role', 'status');
+    const show = focus => {
+      all.forEach(c => { c.hidden = c !== pile[0]; c.firstElementChild.open = false; });
+      know.hidden = again.hidden = !pile.length; restart.hidden = pile.length > 0;
+      say.textContent = pile.length ? `${known} of ${all.length} known. Select the card to turn it.` : `You know all ${all.length} cards.`;
+      if (focus) (pile.length ? pile[0].querySelector('summary') : restart).focus();
+    };
+    const know = button('I know it', () => { pile.shift(); known++; show(true); });
+    const again = button('Show it again later', () => { pile.push(pile.shift()); show(true); });
+    const restart = button('Start the cards again', () => { pile = all.slice(); known = 0; show(true); });
+    deck.classList.add('live'); bar.append(know, again, restart, say); deck.after(bar); show();
+  }
+
+  const quiz = $('article.quiz'), result = new Map();
+  if (quiz.length) {
+    const box = make('p'), line = make('span'); box.id = 'score'; line.setAttribute('role', 'status'); box.append(line);
+    document.getElementById('quiz').children[0].after(box);
+    const tell = () => {
+      const right = [...result.values()].filter(Boolean).length, weak = [...new Set(quiz.filter(q => result.get(q) === false).map(q => q.dataset.topic))];
+      line.textContent = `Score: ${right} of ${quiz.length}. Answered: ${result.size}.` + (weak.length ? ` Read again: ${weak.join('; ')}.` : result.size === quiz.length ? ' All correct.' : '');
+    };
+    const again = button('Start the quiz again', () => { result.clear(); quiz.forEach(reset); tell(); quiz[0].scrollIntoView({block: 'center'}); });
+    const done = (q, ok) => { result.set(q, ok); tell(); };
+    const first = quiz.map(q => q.innerHTML);
+    function reset(q) {
+      q.innerHTML = first[quiz.indexOf(q)];
+      const answer = q.querySelector('.answer');
+      if (q.dataset.right !== undefined) {
+        answer.hidden = true;
+        const items = $('.options li', q), right = +q.dataset.right;
+        const picks = items.map((li, i) => {
+          const b = button('', () => {
+            picks.forEach(p => { p.disabled = true; });
+            const flag = (n, cls, text) => { picks[n].classList.add(cls); picks[n].append(make('span', ' ' + text, 'mark')); };
+            flag(right, 'right', '✓ Correct answer'); if (i !== right) flag(i, 'wrong', '✗ Your answer');
+            answer.hidden = false; answer.open = true; done(q, i === right);
+          });
+          b.append(...li.childNodes); li.append(b); return b;
+        });
+      } else {
+        const bar = make('div', '', 'go'), pick = ok => () => { done(q, ok); bar.replaceChildren(make('span', ok ? 'Marked as right.' : 'Marked as wrong.')); };
+        bar.append(make('span', 'Compare it with your answer:'), button('I was right', pick(true)), button('I was wrong', pick(false)));
+        answer.append(bar);
+      }
+    }
+    quiz.forEach(reset); quiz[quiz.length - 1].after(again); tell();
+  }
+})();
+</script>
+</body></html>
