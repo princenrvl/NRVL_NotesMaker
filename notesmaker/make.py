@@ -6,7 +6,7 @@ from html import escape
 
 from .arithmetic import mistakes
 from .extras import _page
-from .generate import _L, _S, GenerateError, _clean, _objects
+from .generate import _CODE, _L, _S, _TEX, GenerateError, _clean, _objects
 from .inline import MathBank, parse
 from .render_html import HtmlRenderer
 from .render_latex import PREAMBLE, LatexRenderer
@@ -16,9 +16,9 @@ ROOM = 40000  # characters of source for one call; fits the smallest context the
 _N = {"type": "number"}
 _LEVEL = {"type": "string", "enum": ["easy", "medium", "hard"]}
 _root = lambda **props: {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
-PAPER = _root(questions=_objects(topic=_S, level=_LEVEL, marks=_N, question=_S, code=_S, table=_root(header=_L, rows={"type": "array", "items": _L}),
-                                 options=_L, answer=_S, points=_objects(text=_S, latex=_S, marks=_N)))
-NOTEBOOK = _root(setup=_S, tasks=_objects(title=_S, level=_LEVEL, task=_S, starter=_S, solution=_S, check=_S, explanation=_S))
+PAPER = _root(questions=_objects(topic=_S, level=_LEVEL, marks=_N, question=_S, code=_CODE, table=_root(header=_L, rows={"type": "array", "items": _L}),
+                                 options=_L, answer=_S, points=_objects(text=_S, latex=_TEX, marks=_N)))
+NOTEBOOK = _root(setup=_CODE, tasks=_objects(title=_S, level=_LEVEL, task=_S, starter=_CODE, solution=_CODE, check=_CODE, explanation=_S))
 
 RULES = r"""
 RULES
@@ -157,7 +157,7 @@ def paper_files(p, formats, image_dir):
     bank = MathBank({"title": p["title"], "sections": [{"title": "", "blocks": [{"type": "question", **{k: v for k, v in q.items() if k != "code"}} for q in p["questions"]]}]})
     given = lambda q: [b for b in ({"type": "code", "origin": "source", "language": "", "text": q["code"]} if q["code"].strip() else None,
                                    {"type": "table", "origin": "source", "caption": "", **q["table"]} if any(q["table"]["rows"]) else None) if b]
-    parts = lambda text: re.sub(r"\n(?=\s*\([a-z]\))", "\n\n", text)  # each sub-part (a), (b) starts a new paragraph
+    parts = lambda text: re.sub(r"\n(?!\s*(?:[-*•]|\d+[.)])\s)", "\n\n", text)  # a new line in a question or answer stays one
     marks = lambda n: f"{n:g} mark{'' if n == 1 else 's'}"
     facts = ([f"Time: {p['minutes']} minutes"] if p["minutes"] else []) + [f"Total: {marks(p['marks'])}"]
     out, lost = {}, set()

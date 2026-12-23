@@ -95,11 +95,7 @@ class _AnkiMath:
 def anki(doc, bank):
     """Text file for Anki's File > Import: one card per line, front, tab, back."""
     r = HtmlRenderer(doc, _AnkiMath(bank), "student", ".")
-    small = " <small>(Added)</small>"
-    rows = [(r.inline(f), r.inline(b) + (small if added else "")) for f, b, added in cards(doc)]
-    for _, b, _ in quizzes(doc):
-        options = "<ol type='a'>" + "".join(f"<li>{r.inline(o)}</li>" for o in b["options"]) + "</ol>" if b["options"] else ""
-        rows.append((r.inline(b["question"]) + options, f"<b>{r.inline(b['answer'])}</b><br>{r.inline(b['explanation'])}{small}"))
+    rows = _deck(doc, r)
     # Text is already escaped, so any " left belongs to an HTML attribute; Anki would read it as a quoted field.
     field = lambda t: re.sub(r"\s+", " ", t).replace('"', "'").replace("#", "&#35;", 1 if t.startswith("#") else 0)
     deck = " ".join(re.sub(r"\\\(|\\\)|\*\*|`|::", " ", doc["title"]).split())
@@ -114,18 +110,32 @@ def _page(name, doc, r, values):
     return re.sub(r"%%(\w+)%%", lambda m: values[m[1]], (WEB / name).read_text("utf-8"))
 
 
+def _deck(doc, r):
+    """[(front, back)] as HTML: the cards, then the quiz questions."""
+    small = " <small>(Added)</small>"
+    rows = [(r.inline(f), r.paras(b) + (small if added else "")) for f, b, added in cards(doc)]
+    for _, b, _ in quizzes(doc):
+        options = "<ol type='a'>" + "".join(f"<li>{r.inline(o)}</li>" for o in b["options"]) + "</ol>" if b["options"] else ""
+        rows.append((r.inline(b["question"]) + options, f"<p><b>{r.inline(b['answer'])}</b></p>{r.paras(b['explanation'])}{small}"))
+    return rows
+
+
+def cards_html(doc, bank, image_dir):
+    """Cards that turn over, one at a time."""
+    r = HtmlRenderer(doc, bank, "student", image_dir)
+    deck = "".join(f'<li><div class="face front"><div>{f}</div></div><div class="face back"><div>{b}</div></div></li>' for f, b in _deck(doc, r))
+    return _page("practice.html", doc, r, {"BODY": f'<ol class="cards">{deck}</ol>', "PARTS": "Flashcards"}) if deck else None
+
+
 def practice_html(doc, bank, image_dir):
     r = HtmlRenderer(doc, bank, "student", image_dir)
     tag = '<span class="added">Added</span> '
-    deck = "".join(f'<li><details><summary>{r.inline(f)}</summary>{r.paras(b, tag if added else "")}</details></li>' for f, b, added in cards(doc))
     quiz = []
     for n, (topic, b, right) in enumerate(quizzes(doc), 1):
         options = "<ol class='options'>" + "".join(f"<li>{r.inline(o)}</li>" for o in b["options"]) + "</ol>" if b["options"] else ""
         quiz.append(f'<article class="quiz" data-topic="{escape(re.sub(r"[*`]", "", topic))}"{"" if right is None else f" data-right={right}"}><p class="label">Question {n} {tag}</p>'
                     f'{r.paras(b["question"])}{options}<details class="answer"><summary>Show answer</summary><p><strong>{r.inline(b["answer"])}</strong></p>{r.paras(b["explanation"])}</details></article>')
-    body = (f'<section id="cards"><h2>Flashcards</h2><ol class="cards">{deck}</ol></section>' if deck else "") + \
-           (f'<section id="quiz"><h2>Quiz</h2>{"".join(quiz)}</section>' if quiz else "")
-    return _page("practice.html", doc, r, {"BODY": body, "PARTS": " and ".join(["Flashcards"] * bool(deck) + ["Quiz"] * bool(quiz)).capitalize()}) if body else None
+    return _page("practice.html", doc, r, {"BODY": f'<section id="quiz"><h2>Quiz</h2>{"".join(quiz)}</section>', "PARTS": "Practice quiz"}) if quiz else None
 
 
 def sheet_html(doc, bank, image_dir):

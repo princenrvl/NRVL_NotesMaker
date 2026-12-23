@@ -34,6 +34,7 @@ def parse(text):
 def pieces(text):
     """Split into ("p", text), ("ul", items) and (first number, items). Inside a box, the AI can only write a list as plain lines."""
     out, last = [], 0
+    text = re.sub(r"\n(?=\s*\([a-z]\)\s)", "\n\n", text)  # each sub-part (a), (b) starts a new paragraph
     for line in text.strip().split("\n"):
         m = re.match(r"\s*(?:[-*•]|(\d+)[.)])\s+(\S.*)", line)
         kind = "p" if not m else "ol" if m[1] else "ul"
@@ -130,8 +131,7 @@ class MathBank:
                 if b["type"] == "equation":
                     wanted[(b["latex"], True)] = None
                 elif b["type"] != "code":
-                    for v in b.values():
-                        self._walk(v, wanted)
+                    self._walk(b, wanted)
         self._walk(doc["title"], wanted)
         self.items = {}
         keys = [(k, clean_math(k[0])) for k in wanted]

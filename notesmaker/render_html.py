@@ -5,9 +5,10 @@ import re
 from html import escape
 from pathlib import Path
 
+from .animate import W, scene, steps as stages
 from .brand import LOGO
 from .explore import points, tree
-from .generate import CALLOUTS, EXPLORE, GLOSSARY, QUIZ, WORKED, box_title, new_page, reading_guide, right_option
+from .generate import ANIMATE, CALLOUTS, EXPLORE, GLOSSARY, QUIZ, WORKED, box_title, new_page, reading_guide, right_option
 from .inline import parse, pieces
 
 TEMPLATE = Path(__file__).parent / "web" / "notes.html"
@@ -96,6 +97,12 @@ class HtmlRenderer:
             return (f'<aside class="quiz explore" data-explore="{escape(json.dumps(data))}"><p class="label">{EXPLORE}: {self.inline(b["title"])} {tag}</p>'
                     f'{self.display(b["latex"]) if b["latex"].strip() else ""}<table class="static"><thead><tr><th scope="col">{self.inline(b["inputs"][0]["name"])}</th>'
                     f'<th scope="col">{self.inline(b["result"])}</th></tr></thead><tbody>{rows}</tbody></table>{self.paras(b["notice"])}</aside>')
+        if t == "animate":
+            s = scene(b)
+            data = {"width": W, "height": s.height, "items": s.items, "frames": [{**f, "say": self.inline(f["say"])} for f in s.frames]}
+            told = "".join(f"<li>{self.inline(x)}</li>" for x in stages(b))  # for print, and without JavaScript
+            return (f'<aside class="quiz motion" data-scene="{escape(json.dumps(data, separators=(",", ":")))}"><p class="label">{ANIMATE}: {self.inline(b["title"])} {tag}</p>'
+                    f'<ol class="static">{told}</ol>{self.paras(b["notice"])}</aside>')
         if t == "equation":
             return self.display(b["latex"], tag)
         if t == "image":

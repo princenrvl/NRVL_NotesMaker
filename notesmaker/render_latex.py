@@ -3,8 +3,9 @@ import re
 import unicodedata
 
 from .brand import LOGO
+from .animate import steps as stages
 from .explore import points
-from .generate import CALLOUTS, EXPLORE, QUIZ, WORKED, box_title, new_page, reading_guide
+from .generate import ANIMATE, CALLOUTS, EXPLORE, QUIZ, WORKED, box_title, new_page, reading_guide
 from .inline import parse, pieces
 
 _MATH = dict(zip("αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΥΦΨΩ", (
@@ -253,6 +254,10 @@ class LatexRenderer:
             values = {"header": [b["inputs"][0]["name"], b["result"]], "rows": [[f"{x:g}", f"{y:.4g}"] for x, y in points(b)], "caption": f"With {rest}" if rest else ""}
             return (f"\\begin{{selfcheck}}[unbreakable]{{{EXPLORE}: {self.inline(b['title'])} {tag}}}\n" + (self.display(b["latex"]) if b["latex"].strip() else "")
                     + f"\n\n{self.table(values, '')}\n\n\\medskip {self.text(b['notice'])}\n\\end{{selfcheck}}")
+        if t == "animate":  # paper does not move: tell the same steps
+            says = stages(b)
+            return (f"\\begin{{selfcheck}}{self.whole(*says, b['notice'], extra=len(says))}{{{ANIMATE}: {self.inline(b['title'])} {tag}}}\n"
+                    + self.items("enumerate", says) + f"\n\n{self.text(b['notice'])}\n\\end{{selfcheck}}")
         if t == "equation":
             return tag + self.display(b["latex"])
         if t == "image":

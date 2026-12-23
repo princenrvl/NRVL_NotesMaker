@@ -14,9 +14,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import tools
+from . import animate, tools
 from .arithmetic import mistakes
 from .explore import checked
+from .inline import _COMMANDS
 
 CHUNK = 7000           # characters of source per AI call
 TIMEOUT = 15 * 60      # seconds per AI call
@@ -29,7 +30,7 @@ CALLOUTS = {
     "takeaway": ("Pocket this", "the one line to keep"),
     "note": ("Side note", "useful extra context"),
 }
-WORKED, QUIZ, EXPLORE = "Solve it together", "Your turn", "Play with the numbers"
+WORKED, QUIZ, EXPLORE, ANIMATE = "Solve it together", "Your turn", "Play with the numbers", "Watch it happen"
 
 
 class GenerateError(Exception):
@@ -46,6 +47,7 @@ def _block(name, **props):
 
 
 _S = {"type": "string"}
+_CODE, _TEX = dict(_S), dict(_S)  # the same to the AI; _clean() tells them apart by identity
 _L = {"type": "array", "items": _S}
 
 
@@ -57,17 +59,19 @@ BLOCKS = {
     "paragraph": _block("paragraph", text=_S),
     "subheading": _block("subheading", text=_S),
     "list": _block("list", ordered={"type": "boolean"}, items=_L),
-    "code": _block("code", language=_S, text=_S),
+    "code": _block("code", language=_S, text=_CODE),
     "table": _block("table", caption=_S, header=_L, rows={"type": "array", "items": _L}),
-    "equation": _block("equation", latex=_S),
+    "equation": _block("equation", latex=_TEX),
     "image": _block("image", image_id=_S, caption=_S),
     "callout": _block("callout", kind={"type": "string", "enum": list(CALLOUTS)}, title=_S, text=_S),
     "quiz": _block("quiz", question=_S, options=_L, answer=_S, explanation=_S),
-    "worked": _block("worked", title=_S, problem=_S, steps=_objects(text=_S, latex=_S), answer=_S, check=_S),
+    "worked": _block("worked", title=_S, problem=_S, steps=_objects(text=_S, latex=_TEX), answer=_S, check=_S),
     "flow": _block("flow", title=_S, steps=_objects(label=_S, detail=_S)),
     "bars": _block("bars", title=_S, labels=_L, values={"type": "array", "items": {"type": "number"}}),
-    "explore": _block("explore", title=_S, latex=_S, expression=_S, result=_S,
+    "explore": _block("explore", title=_S, latex=_TEX, expression=_S, result=_S,
                       inputs=_objects(symbol=_S, name=_S, min={"type": "number"}, max={"type": "number"}, step={"type": "number"}, start={"type": "number"}), notice=_S),
+    "animate": _block("animate", kind={"type": "string", "enum": list(animate.KINDS)}, title=_S, labels=_L, values={"type": "array", "items": {"type": "number"}},
+                      links=_objects(**{"from": {"type": "integer"}, "to": {"type": "integer"}}), captions=_L, notice=_S),
     "glossary": _block("glossary", terms=_objects(name=_S, meaning=_S), symbols=_objects(name=_S, meaning=_S)),
 }
 SCHEMA = {
@@ -117,6 +121,11 @@ For each concept, in this order, using the blocks that help:
   "expression" is the same formula in plain Python arithmetic, using only the input symbols, numbers, + - * / ** and exp, log, log2, log10, sqrt, sin, cos, tanh, abs, min(a, b), max(a, b).
   "inputs": 1 to 4, each with a short ASCII "symbol" as used in the expression, a "name" in words, and a realistic range that never divides by zero. Put the input that teaches most first.
   "result" names the value with its unit. "notice" says in one or two sentences what to move and what to look for. Never use the values of a question in the source.
+- "animate": a moving picture, origin "added". Use it where motion explains a mechanism better than text. Choose the one "kind" that shows what really happens in this topic.
+  At most one per section. Vary the kinds between sections, and leave it out when nothing moves or changes. Do not add a "flow" for the same stages.
+  Fields a kind does not name are empty lists. Labels are short plain words with no math. Captions are full sentences, one per step. "notice" says what to look for. Never use the values or answer of a question in the source.
+  Kinds:
+@KINDS@
 - Write in simple English. One idea per sentence, usually under 20 words. Explain each technical term and acronym at first use.
 - Do not write "clearly", "obviously" or "it can be shown". Show it.
 
@@ -144,7 +153,7 @@ TEXT FORMAT inside string fields
 - Do not use $ for math. A plain $ is a dollar sign.
 - "latex" in an equation block holds only the formula, with no delimiters. Use standard amsmath and amssymb commands.
   For several lines use \begin{aligned} ... \end{aligned}. Never define macros.
-"""
+""".replace("@KINDS@", "\n".join(f"    {name}: {what}" for name, (_, what) in animate.KINDS.items()))
 
 
 def make_chunks(units):
@@ -267,7 +276,26 @@ def _explain(provider, detail):
 
 def _fix_math(s):
     r"""Undo JSON escapes that swallowed a LaTeX backslash, such as \frac read as form feed + 'rac'."""
-    return s.replace("\f", "\\f").replace("\b", "\\b").replace("\t", "\\t").replace("\r", "\\r")
+    return s.replace("\f", "\\f").replace("\b", "\\b").replace("\t", "\\t").replace("\r", "\\r").replace("\nabla", "\\nabla").replace("\notin", "\\notin").replace("\neq", "\\neq")
+
+
+def _one_slash(tex):
+    r"""Some models escape twice, which gives \\frac for \frac. A real line break is never followed directly by a command name."""
+    return re.sub(r"(?<!\\)\\\\([A-Za-z]{3,})", lambda m: "\\" + m[1] if m[1] in _COMMANDS else m[0], tex)
+
+
+def _real_lines(text):
+    r"""The same models write a backslash and an n for a new line. Leave code, math, Windows paths and math commands alone."""
+    if not re.search(r"(?<!\\)\\\(", text):
+        text = re.sub(r"\\\\([()])", r"\\\1", text)
+    return re.sub(r"(`[^`\n]+`|\\\(.*?\\\)|\\\[.*?\\\]|\b[A-Z]:\\\S*)|(?<!\\)(?:\\r)?\\n(?!(?:abla|eq|otin|u)\b)", lambda m: m[1] or "\n", text, flags=re.S)
+
+
+def _code_lines(text):
+    """Code sent as one line with \\n between its lines. Inside quotes, \\n belongs to the code."""
+    if "\n" in text:
+        return text
+    return re.sub(r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\\n(?!(?:abla|eq|otin|u)\b)""", lambda m: m[1] or "\n", text)
 
 
 def _clean(value, spec):
@@ -275,14 +303,20 @@ def _clean(value, spec):
     if kind == "string":
         if not isinstance(value, str) or ("enum" in spec and value not in spec["enum"]):
             raise ValueError
-        return re.sub(r"[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]", "", re.sub(r"\\\(.*?\\\)", lambda m: _fix_math(m[0]), value, flags=re.S))
+        if spec is _CODE:
+            value = _code_lines(value)
+        elif spec is _TEX:
+            value = re.sub(r"(?<!\\)\\n(?![A-Za-z])", "\n", _one_slash(value))
+        elif "enum" not in spec:
+            value = _real_lines(value)
+        return re.sub(r"[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]", "", re.sub(r"\\\(.*?\\\)", lambda m: _one_slash(_fix_math(m[0])), value, flags=re.S))
     if kind == "boolean":
         return bool(value)
     if kind == "array":
         if not isinstance(value, list):
             raise ValueError
         return [_clean(v, spec["items"]) for v in value]
-    if kind == "number":
+    if kind in ("number", "integer"):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             raise ValueError
         return value
@@ -313,8 +347,12 @@ def check_answer(raw, unit_ids, image_ids):
                         s["label"] = re.sub(r"^\s*(?:step\s*)?\d+\s*[.):]\s+", "", s["label"], flags=re.I) or s["label"]
                 if b["type"] == "bars":
                     b = _checked_bars(b)
+                if b["type"] in ("explore", "animate") and b["origin"] == "source":
+                    b["origin"] = "added"  # a source has no sliders or motion, and hide_solutions() reads "source" as the question itself
                 if b["type"] == "explore":
                     b = checked(b)
+                elif b["type"] == "animate":
+                    b = animate.checked(b)
                 if b and (b["type"] != "image" or b["image_id"] in image_ids):
                     blocks.append(b)
             sections.append({"title": _clean(sec["title"], _S).strip() or "Untitled",

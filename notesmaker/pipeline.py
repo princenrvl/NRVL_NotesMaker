@@ -93,7 +93,7 @@ def build(doc, formats, out_parent, image_dir, warnings=(), brand=None, logo=Non
             files[f"{edition}.{fmt}"] = path.name
     aids = {"cards.txt": extras.anki(doc, bank) if extras.cards(doc) or extras.quizzes(doc) else None}
     if "html" in formats:
-        aids.update({"practice.html": extras.practice_html(doc, bank, folder / "images"), "sheet.html": extras.sheet_html(doc, bank, folder / "images")})
+        aids.update({"cards.html": extras.cards_html(doc, bank, folder / "images"), "practice.html": extras.practice_html(doc, bank, folder / "images"), "sheet.html": extras.sheet_html(doc, bank, folder / "images")})
     if "tex" in formats:
         aids["sheet.tex"], missing = extras.sheet_tex(doc, bank)
         lost |= missing

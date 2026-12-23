@@ -102,23 +102,25 @@ In LM Studio or `llama-server`, start the server on its usual port (1234 or 8080
 
 | File | What it is |
 |---|---|
-| `practice-student.html` | Flashcards, and a quiz that keeps score and names the topics to read again |
+| `flashcards-student.html` | Cards that turn over, with Next, I know it and Shuffle |
+| `practice-student.html` | A quiz that keeps score and names the topics to read again |
 | `revision-sheet-student` | One A4 page with formulas, key points, meanings, slip alerts and terms |
-| `flashcards-student.txt` | The same cards for [Anki](https://apps.ankiweb.net). In Anki, choose **File > Import** |
+| `flashcards-student.txt` | The same cards as an import file for [Anki](https://apps.ankiweb.net). In Anki, choose **File > Import** |
 
-The practice page and the Anki file include the answers to the quiz questions that the app wrote. They never use questions or solutions from your files. The score is not saved: it starts again when the page is reloaded.
+The quiz, the flashcards and the Anki file include the answers to the quiz questions that the app wrote. They never use questions or solutions from your files. The score is not saved: it starts again when the page is reloaded.
 
 **In the notes:** each topic gets boxes where they help: The gist, Like in real life, What it means, Slip alert and Pocket this. There are also worked solutions with every step, flow and bar diagrams, quizzes, and a word and symbol bank.
 
 **In the HTML notes** you can also:
 - move sliders in a formula and watch its result and curve change
 - play a flowchart, or select a stage
+- watch a concept move. The AI chooses the animation that fits the topic: neural network, backpropagation, gradient descent, line fit, clusters, attention, convolution, sampling, sorting, binary search, stack, queue, cycle, or a graph of any connected parts. The app draws it, so the AI's text is never run as code. Points and grids that the app makes up are marked as an example
 - open a solution one step at a time
-- answer multiple-choice questions and see if you were right (teacher edition and practice page)
+- answer multiple-choice questions and see if you were right (teacher edition and quiz page)
 - sort a table, and point at a dotted word to see its meaning
 - type answers in the student edition. They stay in that browser on that device, and nothing is sent anywhere. Not every browser keeps them for a file opened from disk.
 
-Search and print show everything. In the PDF, a slider formula becomes a small table of values.
+Search and print show everything. In the PDF, a slider formula becomes a small table of values, and an animation becomes a list of its steps.
 
 **In the PDF,** every section starts on a new page. A table or box that is too long for one page is closed on each page.
 
@@ -185,6 +187,6 @@ The tests use a stand-in for the AI, so they cost nothing. `samples/make_samples
 
 ## About
 
-An NRVL Apps Product. Created by NRVL in NRVL Labs.
+An NRVL Apps Product. Created by NRVL in NRVL Labs. GitHub: [princenrvl](https://github.com/princenrvl)
 
 Open source under the [MIT License](LICENSE).

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from notesmaker import brand, explore, extract as ex, extras, generate as gen, pipeline, render_latex, tools
+from notesmaker import animate, brand, explore, extract as ex, extras, generate as gen, pipeline, render_latex, tools
 from notesmaker.inline import MathBank, clean_math, pieces
 from notesmaker.render_html import HtmlRenderer
 from notesmaker.render_latex import escape, escape_code
@@ -468,6 +468,8 @@ def test_cards_and_quiz(aided):
     assert lines[:2] == ["#separator:tab", "#html:true"] and lines[2].startswith("#deck:Clusters: a k lesson")
     assert [len(c) for c in cards] == [2] * 4  # a definition, one new term, two quiz questions; "Clusters" is not repeated
     assert cards[1][0].startswith("&#35;tag &lt;b&gt;") and r"\(k\)" in cards[2][0] and '"' not in "".join(lines)
+    deck = (folder / "flashcards-student.html").read_text()
+    assert deck.count('class="face front"') == deck.count('class="face back"') == 4 and "%%" not in deck and 'id="quiz"' not in deck
     page = (folder / "practice-student.html").read_text()
     assert page.count("data-right=1") == 1 and page.count('<article class="quiz"') == 2 and "%%" not in page
 
@@ -821,3 +823,78 @@ def test_app_reports_ai_and_file_time_apart(monkeypatch):
     end = look()
     assert end["state"] == "done" and .3 <= end["seconds"]["ai"] < .39 and .1 <= end["seconds"]["files"] < .2
     assert look()["seconds"] == end["seconds"]  # the clock stops at the end
+
+
+MOVING = {  # one valid example of each kind: labels, values, links, captions
+    "neural_network": (["Pixels", "Hidden", "Digit"], [784, 5, 3], [], []), "backpropagation": (["Input", "Hidden 1", "Hidden 2", "Output"], [3, 4, 4, 2], [], []),
+    "gradient_descent": ([], [4, 0.2], [], []), "line_fit": (["Hours", "Marks"], [1, 52, 2, 55, 3, 61, 4, 64, 5, 71], [], []), "clusters": ([], [3], [], []),
+    "attention": (["The", "animal", "slept", "because", "it", "was", "tired"], [5, .05, .55, .05, .05, .15, .05, .1], [], []), "convolution": ([], [1, 0, -1, 1, 0, -1, 1, 0, -1], [], []),
+    "sampling": ([], [50, 10, 25], [], []), "sorting": ([], [7, 3, 9, 1, 5], [], []), "binary_search": ([], [23, 4, 8, 15, 16, 23, 42, 57], [], []),
+    "stack": (["push main()", "push f()", "push g()", "pop", "pop"], [], [], []), "queue": (["add A", "add B", "remove", "add C", "remove"], [], [], []),
+    "cycle": (["Collect data", "Train model", "Deploy", "Monitor drift"], [], [], ["Gather **fresh** data.", "Fit the model."]),
+    "graph": (["User query", "Dense search", "Sparse search", "Rank fusion", "Language model", "Answer"], [1, 2, 3, 4, 5, 6], [(1, 2), (1, 3), (2, 4), (3, 4), (4, 5), (5, 6)], ["The user asks.", "Vectors are compared.", "Words are matched."]),
+}
+
+
+def moving(kind, **change):
+    labels, values, links, captions = MOVING[kind]
+    return {"type": "animate", "origin": "added", "kind": kind, "title": kind.replace("_", " ").capitalize(), "labels": labels, "values": values,
+            "links": [{"from": a, "to": b} for a, b in links], "captions": captions, "notice": "Watch what moves.", **change}
+
+
+def test_every_animation_draws_and_bad_data_never_does():
+    assert set(MOVING) == set(animate.KINDS)
+    for kind in MOVING:
+        s = animate.scene(moving(kind))
+        names = {name for name, _, _ in s.items}
+        assert 3 <= len(s.frames) <= 30 and all(f["say"].strip() and set(f["set"]) <= names for f in s.frames), kind
+        json.dumps(s.items, allow_nan=False), json.dumps(s.frames, allow_nan=False)
+        for bad in ([], [float("1e300")] * 3, [0], [-1, -1], [2.5] * 40):
+            for labels in ([], ["", ""], ["x"] * 40):
+                b = animate.checked(moving(kind, values=bad, labels=labels, links=[{"from": 0, "to": 99}]))
+                if b["type"] == "animate":
+                    animate.scene(b)
+    says = lambda kind, **c: [f["say"] for f in animate.scene(moving(kind, **c)).frames]
+    assert says("sorting")[-1] == "Sorted: 1, 3, 5, 7, 9." and "place 5" in says("binary_search")[-1] and "not in the list" in says("binary_search", values=[5, 1, 2, 9])[-1]
+    assert "too large" in says("gradient_descent", values=[2, 1.1])[-1] and "side to side" in says("gradient_descent", values=[2, 1])[-1]
+    assert "w = 2.4" in says("gradient_descent")[1] and "Slope 4.7, intercept 46.5" in says("line_fit")[-1] and "/ √25 = 2." in says("sampling")[-1]
+    assert animate.checked(moving("graph", links=[]))["type"] == "flow" and animate.checked(moving("stack", labels=["pop", "push A"])) == {"type": "paragraph", "origin": "added", "text": "Watch what moves."}
+
+
+def test_animations_in_every_output_and_never_in_student_solutions(tmp_path):
+    blocks = [moving(k) for k in MOVING] + [moving("cycle", origin="answer", captions=["SECRETSTEP"])]
+    raw = {"title": "Moving", "sections": [{"title": "All", "source_ids": [], "blocks": [*blocks, moving("sorting", origin="source")]}]}
+    title, sections = gen.check_answer(raw, set(), {})
+    assert sections[0]["blocks"][-1]["origin"] == "added"
+    doc = gen.assemble(title, sections, [], {})
+    res = pipeline.build(doc, ("html", "tex"), tmp_path, tmp_path)
+    page = lambda n: Path(res["folder"], n).read_text()
+    assert page("notes-student.html").count("data-scene=") == len(MOVING) + 1 and "SECRETSTEP" in page("notes-teacher.html") + page("notes-teacher.tex")
+    assert "SECRETSTEP" not in page("notes-student.html") + page("notes-student.tex") and r"\begin{enumerate}" in page("notes-student.tex")
+    assert not res["warnings"], res["warnings"]
+
+
+@pytest.mark.parametrize("block", [slider_block(), {"type": "equation", "origin": "added", "latex": "q = 1"},
+                                   {"type": "worked", "origin": "added", "title": "t", "problem": "p", "steps": [{"text": "s", "latex": "q = 1"}], "answer": "a", "check": ""}])
+def test_every_display_formula_is_drawn(block, tmp_path):
+    doc = gen.assemble("T", [{"title": "A", "source_ids": [], "blocks": [block]}], [], {})
+    res = pipeline.build(doc, ("html", "tex"), tmp_path, tmp_path)
+    for name in ("notes-teacher.html", "notes-teacher.tex"):
+        assert "[unclear equation]" not in Path(res["folder"], name).read_text()
+
+
+def test_new_lines_and_commands_escaped_twice():
+    clean = lambda text, spec=gen._S: gen._clean(text, spec)
+    assert clean(r"Average:\n\(\frac{4}{2}\) = 2\n\n(b) Next\nVectors\r\n- one") == "Average:\n\\(\\frac{4}{2}\\) = 2\n\n(b) Next\nVectors\n- one"
+    same = r"Use `print('a\n')`, \(\nu \ne \nabla f\) and C:\new\names"
+    assert clean(same) == same and clean(r"\\(\\frac{1}{2}\\)") == r"\(\frac{1}{2}\)"
+    assert clean(r"import x\nprint('a\n')", gen._CODE) == "import x\nprint('a\\n')" and clean("a = 1\nprint('\\n')", gen._CODE) == "a = 1\nprint('\\n')"
+    keep = r"\begin{aligned} a &= \nu \\\text{so} \\ b &\ne \nmid \end{aligned}"
+    assert clean(keep, gen._TEX) == keep and clean(r"\\frac{1}{2}\n", gen._TEX) == "\\frac{1}{2}\n"
+    assert gen._clean({"latex": "\nabla L"}, {"properties": {"latex": gen._TEX}}) == {"latex": r"\nabla L"}
+
+
+def test_about_opens_from_the_header():
+    from notesmaker import server
+    page = (Path(server.__file__).parent / "web/app.html").read_text()
+    assert page.index('id="about"') < page.index('id="theme"') and "<footer" not in page and 'href="https://github.com/princenrvl" target="_blank" rel="noopener"' in page

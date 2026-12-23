@@ -73,7 +73,7 @@ table{border-collapse:collapse;min-width:min(100%,24rem)}
 caption{text-align:left;color:var(--quiet);padding-bottom:.5rem}
 th,td{text-align:left;vertical-align:top;padding:.5rem .8rem;border-bottom:1px solid var(--line)}
 th{background:#0f766e;color:#fff;border:0}tbody tr:nth-child(even){background:var(--soft)}table{border-bottom:2px solid var(--accent)}
-math{font-size:1.08em}.long{display:inline-block;max-width:100%;overflow-x:auto;overflow-y:hidden;vertical-align:bottom}
+math{font-size:1.08em}munder,munderover{padding-inline-end:.25em}.long{display:inline-block;max-width:100%;overflow-x:auto;overflow-y:hidden;vertical-align:bottom}
 .eq{padding:.5rem 0;text-align:center}
 ::highlight(find){background:#ffe08a;color:#1c2326}
 @media(max-width:860px){.page{display:block;padding:0 1rem}
@@ -86,6 +86,12 @@ input[type=range]{accent-color:var(--accent);height:1.75rem;cursor:pointer}
 .explore label{display:grid;grid-template-columns:minmax(0,1fr) auto;font-family:var(--ui);margin:.5rem 0}.explore label input{grid-column:1/-1;width:100%;margin:0}
 .explore output{font-weight:600}.explore .sum{display:block;font-family:var(--ui);font-size:1.25rem;margin:.75rem 0}.explore svg{display:block;width:100%;max-width:32rem;height:auto;margin:.5rem auto 1rem;overflow:visible}
 .explore svg text{font:15px var(--ui);fill:var(--quiet)}
+.motion svg{display:block;width:100%;max-width:34rem;height:auto;margin:.5rem auto;overflow:hidden}.told{min-height:3.2em;margin:.75rem 0 0;font-family:var(--ui)}.motion .go{margin:.5rem 0 1rem}
+.motion svg text{font:600 13px var(--ui);fill:var(--ink)}.node circle,.node rect{fill:var(--tint);stroke:var(--accent);stroke-width:1.5}.motion .text text{fill:var(--quiet)}
+.motion .link line{stroke:var(--quiet);stroke-width:1.2;opacity:.45}.motion .link.on line{stroke:#3b7dd8;opacity:.9;stroke-width:2}.motion .link.back line{stroke:#d0468f;opacity:.9;stroke-width:2}
+.motion path{fill:none;stroke:var(--quiet);stroke-width:1.5}.motion marker path{stroke:none;fill:var(--quiet)}.motion .line path{stroke:var(--accent);stroke-width:3}.motion .gap path{stroke:var(--alert);stroke-dasharray:4 3}.motion .bar path{fill:var(--accent);stroke:none}
+.node.on :is(circle,rect){fill:#3b4ba0;stroke:#3b4ba0}.node.done :is(circle,rect){fill:#0f766e;stroke:#0f766e}.node.back :is(circle,rect){fill:#8a2a6b;stroke:#8a2a6b}.node.k0 :is(circle,rect){fill:#0f766e}.node.k1 :is(circle,rect){fill:#5b21b6}.node.k2 :is(circle,rect){fill:#9a3412}.node.k3 :is(circle,rect){fill:#1d5fbf}
+.motion .node:is(.on,.done,.back,.k0,.k1,.k2,.k3) text{fill:#fff}.node.big rect{stroke:var(--ink);stroke-width:3}.node.dim{opacity:.3}.motion .gone{opacity:0}.dot{fill:#d0468f;stroke:#fff}
 .term{all:unset;cursor:help;text-decoration:underline dotted var(--accent) 2px;text-underline-offset:.2em}.term:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #tip{position:absolute;z-index:9;max-width:min(22rem,calc(100vw - 2rem));padding:.7rem 1rem;border-radius:10px;background:var(--bg);border:2px solid var(--accent);box-shadow:0 6px 24px #0003;font-size:1rem}
 th button{all:unset;cursor:pointer;font-weight:600}th button:focus-visible{outline:3px solid #fff}th button::after{content:" \2195";opacity:.7}th[aria-sort=ascending] button::after{content:" \2191";opacity:1}th[aria-sort=descending] button::after{content:" \2193";opacity:1}
@@ -94,6 +100,7 @@ th button{all:unset;cursor:pointer;font-weight:600}th button:focus-visible{outli
 textarea{display:block;width:100%;min-height:6rem;margin-top:.5rem;padding:.6rem;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--quiet);border-radius:8px;resize:vertical}
 @media screen{html:not(.all) .live>li.later,html:not(.all) .flow.live li:not(.on) p,html:not(.all) .later{display:none}.ready .static{display:none}}
 @media screen and (prefers-reduced-motion:no-preference){
+.motion .node{transition:transform .7s ease-in-out,opacity .5s}.node circle,.node rect,.motion line{transition:fill .4s,stroke .4s,opacity .4s}
 .live>li:not(.later),.flow.live li.on p,.answer[open]>*{animation:rise .35s ease-out}.pulse::after{animation:fall .6s ease-in both}
 @supports(animation-timeline:view()){details>.callout,details>.quiz,details>figure{animation:rise linear both;animation-timeline:view();animation-range:entry 0 entry 6rem}
 .bars span{transform-origin:left;animation:grow linear both;animation-timeline:view();animation-range:entry 0 cover 35%}}}
@@ -182,19 +189,25 @@ textarea{display:block;width:100%;min-height:6rem;margin-top:.5rem;padding:.6rem
     say.setAttribute('role', 'status'); bar.append(next, line, say, button('Show all', () => go(steps.length))); list.classList.add('live'); list.after(bar); go(1);
   });
 
-  // Flowcharts: play, drag or select a stage.
-  $('.flow').forEach(list => {
-    const steps = [...list.children]; let timer;
+  // Play, pause and a slider for anything that has stages. draw(n) shows stage n.
+  const player = (count, word, draw) => {
+    let timer, n = 0;
     const stop = () => { clearInterval(timer); timer = 0; play.textContent = 'Play'; };
-    const go = n => { steps.forEach((s, i) => { s.classList.toggle('on', i === n); s.classList.toggle('pulse', i === n && n > 0); }); line.value = n + 1; say.textContent = `Stage ${n + 1} of ${steps.length}`; };
+    const go = to => { n = to; draw(n); line.value = n + 1; say.textContent = `${word} ${n + 1} of ${count}`; };
     const play = button('Play', () => {
       if (timer) return stop();
-      let n = +line.value >= steps.length ? -1 : +line.value - 1; play.textContent = 'Pause';
-      timer = setInterval(() => { if (++n < steps.length) go(n); else stop(); }, 1800); go(n = Math.max(n, 0));
+      play.textContent = 'Pause'; go(n === count - 1 ? 0 : n);
+      timer = setInterval(() => { if (n < count - 1) go(n + 1); else stop(); }, 2200);
     });
-    const bar = make('div', '', 'go'), say = make('span'), line = slider(1, steps.length, 1, 1, 'Stage', v => { stop(); go(v - 1); });
-    say.setAttribute('role', 'status'); bar.append(play, line, say); list.classList.add('live'); list.after(bar);
-    steps.forEach((s, i) => { s.onclick = () => { stop(); go(i); }; }); go(0);
+    const bar = make('div', '', 'go'), say = make('span'), line = slider(1, count, 1, 1, word, v => { stop(); go(v - 1); });
+    bar.append(play, line, say); go(0);
+    return {bar, pick: i => { stop(); go(i); }, start: () => { if (!timer) play.click(); }, stop};
+  };
+
+  // Flowcharts: play, drag or select a stage.
+  $('.flow').forEach(list => {
+    const steps = [...list.children], p = player(steps.length, 'Stage', n => steps.forEach((s, i) => { s.classList.toggle('on', i === n); s.classList.toggle('pulse', i === n && n > 0); }));
+    list.classList.add('live'); list.after(p.bar); steps.forEach((s, i) => { s.onclick = () => p.pick(i); });
   });
 
   // Formulas with sliders. notesmaker/explore.py checks the tree and has the same operations.
@@ -202,6 +215,7 @@ textarea{display:block;width:100%;min-height:6rem;margin-top:.5rem;padding:.6rem
     exp: Math.exp, log: Math.log, log2: Math.log2, log10: Math.log10, sqrt: Math.sqrt, sin: Math.sin, cos: Math.cos, tanh: Math.tanh};
   const value = (t, at) => Array.isArray(t) ? ops[t[0]](...t.slice(1).map(x => value(x, at))) : typeof t === 'string' ? at[t] : t;
   const short = x => String(+x.toPrecision(4)), svg = (tag, set) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in set) e.setAttribute(k, set[k]); return e; };
+  const rich = html => { const e = make('span'); e.innerHTML = html; return e; }, plain = html => rich(html).textContent;
   $('.explore').forEach(box => {
     const {tree, inputs, result} = JSON.parse(box.dataset.explore), at = {}, form = make('form'), sum = make('output', '', 'sum'); let turn = inputs[0];
     const plot = svg('svg', {viewBox: '0 0 400 220', role: 'img'}), line = svg('path', {fill: 'none', stroke: 'var(--accent)', 'stroke-width': 3}), dot = svg('circle', {r: 7, fill: '#8a2a6b', stroke: '#fff', 'stroke-width': 2});
@@ -216,12 +230,43 @@ textarea{display:block;width:100%;min-height:6rem;margin-top:.5rem;padding:.6rem
       sum.replaceChildren(rich(result), `: ${isFinite(y) ? short(y) : 'no value here'}`); high.textContent = short(b); low.textContent = short(a); left.textContent = short(turn.min); right.textContent = short(turn.max); name.textContent = plain(turn.name);
       plot.setAttribute('aria-label', `Curve of ${plain(result)} against ${plain(turn.name)}`);
     };
-    const rich = html => { const e = make('span'); e.innerHTML = html; return e; }, plain = html => rich(html).textContent;
     inputs.forEach(i => {
       const l = make('label'), out = make('output', short(i.start)); at[i.symbol] = i.start;
       l.append(rich(i.name), out, slider(i.min, i.max, i.step, i.start, plain(i.name), v => { at[i.symbol] = v; out.textContent = short(v); turn = i; draw(); })); form.append(l);
     });
     form.onsubmit = () => false; form.append(sum, plot); box.querySelector('.static').after(form); box.classList.add('ready'); draw();
+  });
+
+  // Animations. notesmaker/animate.py works out every frame; this draws them.
+  const still = matchMedia('(prefers-reduced-motion:reduce)');
+  const watch = window.IntersectionObserver && new IntersectionObserver(seen => seen.forEach(e => {
+    const p = e.target.player; if (!e.isIntersecting) p.stop(); else if (!p.shown && !still.matches) { p.shown = true; p.start(); }
+  }), {threshold: .6});
+  $('.motion').forEach((box, number) => {
+    const {width, height, items, frames} = JSON.parse(box.dataset.scene), plot = svg('svg', {viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true'}), told = make('p', '', 'told'), parts = {}; told.setAttribute('role', 'status');
+    const arrow = svg('marker', {id: 'arrow' + number, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse'}); arrow.append(svg('path', {d: 'M0 0L8 4L0 8Z', fill: 'var(--quiet)'})); plot.append(arrow);
+    const write = (t, lines) => t.replaceChildren(...lines.map((l, i) => { const s = svg('tspan', {x: 0, y: (i - (lines.length - 1) / 2) * 15 + 5}); s.textContent = l; return s; }));
+    for (const [id, shape, look] of items) {
+      const g = svg('g'), t = svg('text', {'text-anchor': 'middle'}); let main;
+      if (shape === 'link') { const [x1, y1, x2, y2] = look.at; main = svg('line', {x1, y1, x2, y2}); if (look.arrow) main.setAttribute('marker-end', `url(#arrow${number})`); g.append(main); }
+      else if (shape === 'path') g.append(main = svg('path'));
+      else { if (shape === 'node') g.append(main = look.r ? svg('circle', {r: look.r}) : svg('rect', {x: -look.w / 2, y: -look.h / 2, width: look.w, height: look.h, rx: 6})); g.append(t); }
+      plot.append(g); parts[id] = {g, t, main, shape, look};
+    }
+    const draw = n => {
+      for (const id in parts) {
+        const {g, t, main, shape, look} = parts[id], now = {...look, ...frames[n].set[id]};
+        g.setAttribute('class', shape + ' ' + (now.c || ''));
+        if (shape === 'path') main.setAttribute('d', now.d); else if (shape === 'link') { if (now.w) main.style.strokeWidth = now.w; } else { g.style.transform = `translate(${now.x}px,${now.y}px)`; write(t, now.t || []); }
+      }
+      $('.dot', plot).forEach(d => d.remove());
+      if (!still.matches) for (const [x1, y1, x2, y2] of frames[n].pulses) {
+        const d = svg('circle', {r: 5, class: 'dot'}); plot.append(d);
+        d.animate([{transform: `translate(${x1}px,${y1}px)`, opacity: 1}, {transform: `translate(${x2}px,${y2}px)`, opacity: 1, offset: .9}, {transform: `translate(${x2}px,${y2}px)`, opacity: 0}], {duration: 1100, easing: 'ease-in-out', fill: 'both'});
+      }
+      told.replaceChildren(rich(frames[n].say));
+    };
+    box.player = player(frames.length, 'Step', draw); box.querySelector('.static').after(plot, told, box.player.bar); box.classList.add('ready'); if (watch) watch.observe(box);
   });
 
   // Quiz questions with options: choose one to see whether it is right.

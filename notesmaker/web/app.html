@@ -56,14 +56,15 @@ pre{margin:0;padding:1rem;font:1rem/1.5 var(--mono);white-space:pre-wrap;color:#
 .make{padding:1.25rem;background:var(--card);color:var(--ink);min-height:100%}.make .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:0 1rem}.make fieldset label{display:flex;align-items:flex-start}
 .make input[type=checkbox]{accent-color:var(--accent);width:1.1rem;height:1.1rem;margin:.3rem 0 0;flex:none}.make h2{margin-top:1.5rem}.make iframe{height:36rem;border:1px solid var(--line);margin-top:1rem;background:#fff}
 .empty{padding:1.5rem;color:#1c2326;font-family:var(--body);font-size:1.0625rem;max-width:40rem}.empty h2{font-family:var(--ui)}
-footer.card{margin:0 1.5rem 1.5rem}footer p{margin:0}
+
+dialog{max-width:min(26rem,calc(100vw - 2rem));padding:1.75rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-align:center}dialog::backdrop{background:#0008}dialog a{color:var(--accent)}
 details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:0 1rem 1rem}header,ol.steps{padding-left:1rem;padding-right:1rem}.view{height:75vh}footer.card{margin:0 1rem 1rem}}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:0 1rem 1rem}header,ol.steps{padding-left:1rem;padding-right:1rem}.view{height:75vh}}
 </style>
 </head>
 <body>
 <header><img src="/icon.svg" alt=""><h1>NRVL_NotesMaker</h1>
-<button id="theme" aria-pressed="false">Dark theme</button><button id="quit">Quit</button></header>
+<button id="about">About</button><button id="theme" aria-pressed="false">Dark theme</button><button id="quit">Quit</button></header>
 <ol class="steps" id="steps"><li>1 Upload</li><li>2 Options</li><li>3 Generate</li><li>4 Preview</li><li>5 Export</li></ol>
 <main>
 <div>
@@ -97,21 +98,22 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 </div>
 <section class="card" aria-labelledby="h-pre"><h2 id="h-pre">Preview</h2>
 <div class="bar">
-<div role="tablist" aria-label="Preview type"><button role="tab" id="t-html" aria-controls="view" aria-selected="true">HTML</button><button role="tab" id="t-tex" aria-controls="view" aria-selected="false" tabindex="-1">LaTeX</button><button role="tab" id="t-pdf" aria-controls="view" aria-selected="false" tabindex="-1">PDF</button><button role="tab" id="t-practice" aria-controls="view" aria-selected="false" tabindex="-1">Practice</button><button role="tab" id="t-sheet" aria-controls="view" aria-selected="false" tabindex="-1">Revision sheet</button><button role="tab" id="t-edit" aria-controls="view" aria-selected="false" tabindex="-1">Edit</button><button role="tab" id="t-paper" aria-controls="view" aria-selected="false" tabindex="-1">Question paper</button><button role="tab" id="t-notebook" aria-controls="view" aria-selected="false" tabindex="-1">Notebook</button></div>
+<div role="tablist" aria-label="Preview type"><button role="tab" id="t-html" aria-controls="view" aria-selected="true">HTML</button><button role="tab" id="t-tex" aria-controls="view" aria-selected="false" tabindex="-1">LaTeX</button><button role="tab" id="t-pdf" aria-controls="view" aria-selected="false" tabindex="-1">PDF</button><button role="tab" id="t-cards" aria-controls="view" aria-selected="false" tabindex="-1">Flashcards</button><button role="tab" id="t-practice" aria-controls="view" aria-selected="false" tabindex="-1">Quiz</button><button role="tab" id="t-sheet" aria-controls="view" aria-selected="false" tabindex="-1">Revision sheet</button><button role="tab" id="t-edit" aria-controls="view" aria-selected="false" tabindex="-1">Edit</button><button role="tab" id="t-paper" aria-controls="view" aria-selected="false" tabindex="-1">Question paper</button><button role="tab" id="t-notebook" aria-controls="view" aria-selected="false" tabindex="-1">Notebook</button></div>
 <fieldset style="margin:0"><legend class="small" style="float:left;margin:.25rem .75rem 0 0">Edition</legend>
 <label><input type="radio" name="edition" value="teacher" checked>Teacher</label><label><input type="radio" name="edition" value="student">Student</label></fieldset></div>
 <div class="view" id="view" role="tabpanel" tabindex="0" aria-labelledby="t-html"></div>
 <p class="error" id="unsaved" hidden>You have unsaved changes in the Edit tab. The preview and downloads do not include them yet.</p>
 <div id="export" hidden style="margin-top:1rem"><h2>Export</h2><div class="row" id="buttons"></div>
 <div id="aids"><h2 style="margin-top:1rem">For students</h2><div class="row" id="aidrow"></div>
-<p class="small">The practice page and flashcards include the answers to the app's own quiz questions, never the solutions to questions in your files. For Anki, use File, then Import.</p></div>
+<p class="small">The quiz and flashcards include the answers to the app's own quiz questions, never the solutions to questions in your files. The .txt is only for Anki, a separate flashcard app: use File, then Import.</p></div>
 <p class="small">The student edition leaves out speaker notes, quiz answers and solutions to questions in your files. Everything is also saved in <span id="where"></span></p>
 <details id="cov"><summary></summary><div></div></details>
 <details id="warn"><summary></summary><ul></ul></details></div></section>
 </main>
-<footer class="card" aria-labelledby="h-about"><h2 id="h-about">About</h2>
-<p><strong>An NRVL Apps Product.</strong> Created by NRVL in NRVL Labs.</p>
-<p class="small">NRVL_NotesMaker is open source under the MIT License.</p></footer>
+<dialog id="info" aria-labelledby="h-about"><img src="/icon.svg" alt="" width="64" height="64"><h2 id="h-about">NRVL_NotesMaker</h2>
+<p><strong>An NRVL Apps Product.</strong><br>Created by NRVL in NRVL Labs.</p>
+<p>GitHub: <a href="https://github.com/princenrvl" target="_blank" rel="noopener">github.com/princenrvl</a></p>
+<p class="small">Open source under the MIT License.</p><form method="dialog"><button class="main">Close</button></form></dialog>
 <script>
 const $ = id => document.getElementById(id), radio = n => document.querySelector(`input[name=${n}]:checked`).value;
 let tools = {}, job = null, ready = false, busy = false, result = null, tab = 'html', picked = [], dirty = false, editor = null, makers = {};
@@ -258,7 +260,7 @@ function done() {
 }
 async function show() {
   document.querySelectorAll('[role=tab]').forEach(t => { const on = t.id === 't-' + tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
-  const v = $('view'), ed = radio('edition'), name = tab === 'practice' ? 'practice.html' : tab === 'sheet' ? (result?.files['sheet.pdf'] ? 'sheet.pdf' : 'sheet.html') : `${ed}.${tab}`; v.setAttribute('aria-labelledby', 't-' + tab);
+  const v = $('view'), ed = radio('edition'), name = tab === 'cards' || tab === 'practice' ? tab + '.html' : tab === 'sheet' ? (result?.files['sheet.pdf'] ? 'sheet.pdf' : 'sheet.html') : `${ed}.${tab}`; v.setAttribute('aria-labelledby', 't-' + tab);
   const say = (h, ...ps) => { const d = el('div', null, 'empty'); d.append(el('h2', h), ...ps.map(p => el('p', p))); v.replaceChildren(d); };
   if (!result) return say('No notes yet', 'Add your files, choose the output, then select Generate notes. The notes appear here.');
   buttons(ed);
@@ -266,11 +268,12 @@ async function show() {
   if (tab === 'paper' || tab === 'notebook') { const kind = tab; if (!makers[kind]) { say('Opening the topics…'); try { makers[kind] = await makeMaker(kind); } catch (e) { return say('This cannot be made from these notes', e.message); } if (tab !== kind) return; } makers[kind].results(radio('edition')); return v.replaceChildren(makers[kind].node); }
   if (result.files[name]) {
     if (tab === 'tex') { const text = await (await fetch(link(name))).text(); if (tab === 'tex' && ed === radio('edition')) v.replaceChildren(el('pre', text)); return; }
-    const f = el('iframe'); f.title = {pdf: 'PDF preview', html: 'HTML notes preview', practice: 'Practice preview', sheet: 'Revision sheet preview'}[tab];
+    const f = el('iframe'); f.title = {pdf: 'PDF preview', html: 'HTML notes preview', cards: 'Flashcards', practice: 'Quiz preview', sheet: 'Revision sheet preview'}[tab];
     if (name.endsWith('.html')) f.setAttribute('sandbox', 'allow-scripts allow-modals');
     f.src = link(name); return v.replaceChildren(f);
   }
-  if (tab === 'practice') return say('No practice page for these notes', result.files['teacher.html'] ? 'These notes have no key terms or quiz questions.' : 'Choose HTML or Both under Output and generate again.');
+  if (tab === 'cards') return say('No flashcards for these notes', result.files['teacher.html'] ? 'These notes have no key terms or quiz questions.' : 'Choose HTML or Both under Output and generate again.');
+  if (tab === 'practice') return say('No quiz for these notes', result.files['teacher.html'] ? 'These notes have no quiz questions.' : 'Choose HTML or Both under Output and generate again.');
   if (tab === 'sheet') return say('No revision sheet preview for these notes', result.files['sheet.tex'] ? 'The PDF was not made. Download the .tex below and compile it on Overleaf.' : 'These notes have no formulas, definitions or key points to collect.');
   if (tab !== 'pdf') return say(`No ${tab === 'tex' ? 'LaTeX' : 'HTML'} for these notes`, 'Choose Both under Output and generate again.');
   if (!result.files['teacher.tex']) return say('No PDF for these notes', 'The PDF is made from LaTeX. Choose LaTeX or Both under Output and generate again.');
@@ -287,13 +290,13 @@ function buttons(ed) {
   if (result.files[ed + '.html']) out.push(a(ed + '.html', 'Download .html'));
   if (result.files[ed + '.pdf']) out.push(a(ed + '.pdf', 'Download .pdf'));
   const all = a('all', 'Download All (.zip)'); all.classList.add('main'); out.push(all); b.replaceChildren(...out);
-  const aids = [['practice.html', 'Practice page'], ['sheet.pdf', 'Revision sheet .pdf'], ['sheet.html', 'Revision sheet .html'], ['sheet.tex', 'Revision sheet .tex'], ['cards.txt', 'Flashcards for Anki']].filter(([f]) => result.files[f]);
+  const aids = [['cards.html', 'Flashcards .html'], ['practice.html', 'Quiz .html'], ['sheet.pdf', 'Revision sheet .pdf'], ['sheet.html', 'Revision sheet .html'], ['sheet.tex', 'Revision sheet .tex'], ['cards.txt', 'Import file for the Anki app .txt']].filter(([f]) => result.files[f]);
   $('aids').hidden = !aids.length; $('aidrow').replaceChildren(...aids.map(([f, t]) => a(f, t)));
 }
-const KIND = {paragraph: 'Text', subheading: 'Subheading', list: 'List', code: 'Code', table: 'Table', equation: 'Formula', image: 'Image', quiz: 'Quiz question', worked: 'Solve it together', explore: 'Formula with sliders', flow: 'Flow diagram', bars: 'Bar chart',
+const KIND = {paragraph: 'Text', subheading: 'Subheading', list: 'List', code: 'Code', table: 'Table', equation: 'Formula', image: 'Image', quiz: 'Quiz question', worked: 'Solve it together', explore: 'Formula with sliders', animate: 'Animation', flow: 'Flow diagram', bars: 'Bar chart',
   intuition: 'The gist', analogy: 'Like in real life', definition: 'What it means', caution: 'Slip alert', takeaway: 'Pocket this', note: 'Side note'};
 const FIELD = {text: 'Text', title: 'Title', latex: 'Formula (LaTeX)', items: 'Items, one per line', options: 'Options, one per line (none for an open question)', question: 'Question', answer: 'Answer', explanation: 'Explanation',
-  problem: 'Problem', check: 'Check', result: 'Name of the result', notice: 'What to look for', caption: 'Caption', language: 'Language', labels: 'Labels, one per line', values: 'Values, one per line', label: 'Name', detail: 'Detail', name: 'Name', meaning: 'Meaning'};
+  problem: 'Problem', check: 'Check', result: 'Name of the result', notice: 'What to look for', captions: 'What each step says, one per line', caption: 'Caption', language: 'Language', labels: 'Labels, one per line', values: 'Values, one per line', label: 'Name', detail: 'Detail', name: 'Name', meaning: 'Meaning'};
 async function makeEditor() {
   const id = result.job, doc = await api('/api/notes/' + id), node = el('div', null, 'edit'), locks = [];
   const touch = () => { if (!dirty) setDirty(true); status.textContent = 'Unsaved changes.'; };
@@ -311,7 +314,7 @@ async function makeEditor() {
     wrap.append(table); return wrap;
   };
   const fields = (o, into) => { for (const [k, v] of Object.entries(o)) {
-    if (['type', 'kind', 'origin', 'image_id', 'ordered', 'header', 'rows', 'expression', 'inputs'].includes(k)) continue;
+    if (['type', 'kind', 'origin', 'image_id', 'ordered', 'header', 'rows', 'expression', 'inputs', 'links'].includes(k)) continue;
     if (typeof v === 'string') into.append(area(FIELD[k] || k, v, t => { o[k] = t; }, k === 'latex' || (o.type === 'code' && k === 'text')));
     else if (v.length && typeof v[0] === 'object') v.forEach((x, n) => { const f = el('fieldset'); f.append(el('legend', `Step ${n + 1}`)); fields(x, f); f.append(button('Delete step', () => { v.splice(v.indexOf(x), 1); f.remove(); touch(); })); into.append(f); });
     else into.append(area(FIELD[k] || k, v.map(x => String(x).replace(/\s*\n\s*/g, ' ')).join('\n'), t => { o[k] = k === 'values' ? lines(t).map(x => x === '' || isNaN(x) ? null : +x) : lines(t); }));
@@ -321,7 +324,7 @@ async function makeEditor() {
     [['source', 'From your file'], ['added', 'Added by the AI'], ['answer', 'Solution: hidden from students']].forEach(([v, t]) => { const o = el('option', t); o.value = v; who.append(o); });
     who.value = b.origin; who.onchange = () => { b.origin = who.value; d.className = 'blk ' + b.origin; touch(); };
     const right = el('div', null, 'row'); right.append(who, button('Delete', () => { s.blocks.splice(s.blocks.indexOf(b), 1); d.remove(); touch(); }));
-    head.append(el('strong', KIND[b.kind || b.type] || b.type), right); d.append(head); fields(b, d); if (b.type === 'table') d.append(cells(b)); return d;
+    head.append(el('strong', KIND[b.kind] || KIND[b.type] || b.type), right); d.append(head); fields(b, d); if (b.type === 'table') d.append(cells(b)); return d;
   };
   const top = el('div', null, 'top'), bar = el('div', null, 'row'), status = el('p', 'Change the text, then save. Math goes between \\( and \\). Bold is **text**.', 'small'); status.setAttribute('role', 'status');
   const save = button('Save changes', () => run(`/api/change/${id}/save`, {title: doc.title, sections: doc.sections.map(({index, title, blocks}) => ({index, title, blocks}))}, id)); save.classList.add('main');
@@ -381,10 +384,11 @@ async function makeMaker(kind) {
     }};
   me.sync(); return me;
 }
-const tabs = ['html', 'tex', 'pdf', 'practice', 'sheet', 'edit', 'paper', 'notebook'];
+const tabs = ['html', 'tex', 'pdf', 'cards', 'practice', 'sheet', 'edit', 'paper', 'notebook'];
 tabs.forEach((t, i) => { $('t-' + t).onclick = () => { tab = t; show(); };
   $('t-' + t).onkeydown = e => { const d = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (d) { tab = tabs[(i + d + tabs.length) % tabs.length]; show(); $('t-' + tab).focus(); } }; });
 document.querySelectorAll('[name=edition]').forEach(i => i.onchange = show);
+$('about').onclick = () => $('info').showModal();
 $('theme').onclick = e => { const dark = document.documentElement.dataset.theme !== 'dark'; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; e.target.textContent = dark ? 'Light theme' : 'Dark theme'; e.target.setAttribute('aria-pressed', dark); };
 $('quit').onclick = async () => { if (busy && !confirm('Notes are still being made. Quit and stop them?')) return; if (!busy && dirty && !confirm('You have unsaved changes in the Edit tab. Quit and lose them?')) return; try { await api('/api/quit', {method: 'POST'}); } catch {} document.body.replaceChildren(el('p', 'NRVL_NotesMaker has stopped. You can close this tab.', 'empty')); };
 step(1); show();

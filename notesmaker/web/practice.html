@@ -4,13 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>Practice: %%TITLE_TEXT%%</title>
+<title>%%PARTS%%: %%TITLE_TEXT%%</title>
 <style>%%LOOK%%
 main{max-width:48rem;margin:0 auto;padding:1.5rem 1.5rem 4rem}
 h2{display:block;margin:0 0 1rem}
-.cards{padding-left:1.75rem}.cards.live{list-style:none;padding:0}
-.cards li{margin-bottom:1rem}.cards.live details{border:1px solid var(--accent);border-radius:10px;background:var(--tint);padding:1.5rem;min-height:11rem}
-.cards summary{cursor:pointer;font-weight:600;font-size:1.2rem}.cards details>p{margin:1rem 0 0}
+.cards{list-style:none;padding:0}.cards li{margin-bottom:1rem;display:grid;gap:.5rem}
+.face{grid-column:1;border:2px solid var(--accent);border-radius:16px;padding:1.5rem;background:var(--bg);overflow:auto}.face>:last-child{margin-bottom:0}
+.front{font-size:1.25rem;font-weight:600;background:var(--tint)}
+.cards li[hidden]{display:none}
+@media screen{.cards.live li{cursor:pointer;gap:0;min-height:17rem}
+.live .face{grid-row:1;display:flex;flex-direction:column;justify-content:safe center;text-align:center}.live .face :is(ol,ul){text-align:left}
+.live .back,.live .turned .front{transform:scaleX(0);visibility:hidden}.live .turned .back{transform:none;visibility:visible}.live .front{color:#fff;background:var(--fade);border-color:transparent}.live .front .unclear{color:#fff}}
+@media screen and (prefers-reduced-motion:no-preference){.live .face{transition:transform .2s ease-in,visibility 0s .2s}.live .turned .back,.live li:not(.turned) .front{transition:transform .2s .2s ease-out,visibility 0s .2s}}
+@media print{.cards li[hidden]{display:grid}.cards li{break-inside:avoid;grid-template-columns:1fr 1fr}.face{grid-column:auto}}
 .go{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1rem 0 0;font-family:var(--ui)}
 .options button{width:100%;text-align:left;font-family:var(--body);margin:.2rem 0}.options button:disabled{color:var(--ink);cursor:default;background:var(--bg)}
 .options .right{border:2px solid var(--worked)!important}.options .wrong{border:2px solid var(--alert)!important}
@@ -20,7 +26,7 @@ h2{display:block;margin:0 0 1rem}
 </head>
 <body>
 <main>
-%%BRAND%%<header><p>Practice</p><h1>%%TITLE%%</h1><p>%%PARTS%%, with answers</p></header>
+%%BRAND%%<header><p>%%PARTS%%</p><h1>%%TITLE%%</h1></header>
 %%BODY%%
 <footer>Created by NRVL Apps</footer>
 </main>
@@ -32,18 +38,22 @@ h2{display:block;margin:0 0 1rem}
 
   const deck = $('.cards')[0];
   if (deck) {
-    const all = [...deck.children]; let pile = all.slice(), known = 0;
+    const all = [...deck.children]; let pile = all.slice(), at = 0;
     const bar = make('div', '', 'go'), say = make('span'); say.setAttribute('role', 'status');
-    const show = focus => {
-      all.forEach(c => { c.hidden = c !== pile[0]; c.firstElementChild.open = false; });
-      know.hidden = again.hidden = !pile.length; restart.hidden = pile.length > 0;
-      say.textContent = pile.length ? `${known} of ${all.length} known. Select the card to turn it.` : `You know all ${all.length} cards.`;
-      if (focus) (pile.length ? pile[0].querySelector('summary') : restart).focus();
+    const turn = () => { if (pile.length) { const c = pile[at], on = c.classList.toggle('turned'); flip.textContent = on ? 'Show the front' : 'Turn the card'; c.children[+on].focus({preventScroll: true}); } };
+    const show = () => {
+      all.forEach(c => { c.hidden = c !== pile[at]; c.classList.remove('turned'); });
+      [back, flip, next, know].forEach(b => { b.hidden = !pile.length; }); back.disabled = next.disabled = pile.length < 2; flip.textContent = 'Turn the card';
+      say.textContent = pile.length ? `Card ${at + 1} of ${pile.length}. ${all.length - pile.length} known.` : `You know all ${all.length} cards.`;
     };
-    const know = button('I know it', () => { pile.shift(); known++; show(true); });
-    const again = button('Show it again later', () => { pile.push(pile.shift()); show(true); });
-    const restart = button('Start the cards again', () => { pile = all.slice(); known = 0; show(true); });
-    deck.classList.add('live'); bar.append(know, again, restart, say); deck.after(bar); show();
+    const move = by => { if (pile.length) { at = (at + by + pile.length) % pile.length; show(); } };
+    const back = button('Previous', () => move(-1)), flip = button('Turn the card', turn), next = button('Next', () => move(1));
+    const know = button('I know it', () => { pile.splice(at, 1); if (at >= pile.length) at = 0; show(); if (!pile.length) again.focus(); });
+    const mix = button('Shuffle', () => { for (let i = pile.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pile[i], pile[j]] = [pile[j], pile[i]]; } at = 0; show(); });
+    const again = button('Start again', () => { pile = all.slice(); at = 0; show(); });
+    all.forEach(c => { c.onclick = () => { if (!String(getSelection())) turn(); }; [...c.children].forEach(f => { f.tabIndex = -1; }); });
+    addEventListener('keydown', e => { if (e.target.closest('button')) { if (e.key === ' ' || e.key === 'Enter') return; } const go = {ArrowLeft: () => move(-1), ArrowRight: () => move(1), ' ': turn}[e.key]; if (go) { e.preventDefault(); go(); } });
+    deck.classList.add('live'); bar.append(back, flip, next, know, mix, again, say); deck.after(bar); show();
   }
 
   const quiz = $('article.quiz'), result = new Map();
