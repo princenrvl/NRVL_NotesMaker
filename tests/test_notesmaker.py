@@ -517,3 +517,64 @@ def test_unmarked_solutions_are_hidden(tmp_path):
 def test_display_math_inside_a_sentence():
     from notesmaker.inline import parse
     assert ("math", "x^2") in parse(r"so \[ x^2 \] holds") and parse(r"`a\[1\]`") == [("code", r"a\[1\]")]
+
+
+# ---------- editing ----------
+
+def finished(tmp_path):
+    src = read("kmeans.pptx", tmp_path)
+    doc = gen.generate([src], "fake", call=fake_ai())
+    return pipeline.build(doc, ("html",), tmp_path / "out", src.image_dir), src
+
+
+def test_edits_reach_every_file_and_can_be_undone(tmp_path):
+    res, _ = finished(tmp_path)
+    folder = Path(res["folder"])
+    (folder / "my own file.txt").write_text("keep")
+    doc = pipeline.load_notes(folder)
+    sections = [{"index": i, "title": s["title"], "blocks": s["blocks"]} for i, s in enumerate(doc["sections"])]
+    gone = sections.pop(1)
+    sections[0]["title"] = "EDITED-TITLE"
+    sections[0]["blocks"].insert(0, {"type": "paragraph", "origin": "answer", "text": "HIDDEN-LINE"})
+    new = pipeline.change(res, "save", {"title": "New name", "sections": sections})
+    teacher, student = (folder / "notes-teacher.html").read_text(), (folder / "notes-student.html").read_text()
+    assert new["folder"] == str(folder) and "EDITED-TITLE" in teacher and "EDITED-TITLE" in student and "New name" in student
+    assert "HIDDEN-LINE" in teacher and "HIDDEN-LINE" not in student
+    assert set(new["coverage"]["unused"]) >= set(doc["sections"][gone["index"]]["sources"]) - {x for s in pipeline.load_notes(folder)["sections"] for x in s["sources"]}
+    back = pipeline.change(new, "undo", {})
+    assert "EDITED-TITLE" not in (folder / "notes-teacher.html").read_text() and back["title"] == doc["title"]
+    assert (folder / "my own file.txt").read_text() == "keep" and not list(folder.parent.glob(".new-*"))
+    assert not any(n.endswith(".json") for n in zipfile.ZipFile(pipeline.zip_all(folder)).namelist())
+
+
+def test_bad_edits_change_nothing(tmp_path):
+    res, _ = finished(tmp_path)
+    before = (Path(res["folder"]) / "notes-teacher.html").read_bytes()
+    bad = [[], [{"index": 99, "title": "x", "blocks": []}], [{"index": 0, "title": "x", "blocks": [{"type": "script"}]}],
+           [{"index": 0, "title": "x", "blocks": [{"type": "bars", "origin": "added", "title": "", "labels": ["a"], "values": [None]}]}]]
+    for sections in bad:
+        with pytest.raises(gen.GenerateError, match="could not be saved"):
+            pipeline.change(res, "save", {"title": "x", "sections": sections})
+    assert (Path(res["folder"]) / "notes-teacher.html").read_bytes() == before
+
+
+def test_one_section_is_written_again(tmp_path):
+    res, _ = finished(tmp_path)
+    old = pipeline.load_notes(res["folder"])
+    seen = []
+
+    def again(provider, prompt, cancel, tick):
+        seen.append(prompt)
+        return {"title": "ignored", "sections": [{"title": "REWRITTEN", "source_ids": old["sections"][0]["source_ids"], "blocks": [
+            {"type": "worked", "origin": "added", "title": "Sum", "problem": "Add.", "steps": [{"text": "Add", "latex": r"12 \times 12 = 146"}], "answer": "146", "check": ""}]}]}
+    pipeline.change(res, "redo", {"index": 0, "request": "Make it SHORTER"}, call=again)
+    new = pipeline.load_notes(res["folder"])
+    assert "Make it SHORTER" in seen[0] and old["sections"][0]["title"] in seen[0] and "PRIVATE-REMARK" not in seen[0]
+    assert new["sections"][0]["title"] == "REWRITTEN" and new["sections"][0]["notes"] == old["sections"][0]["notes"] and new["title"] == old["title"]
+    assert new["sections"][1:] == old["sections"][1:]
+    assert any("146" in w for w in new["warnings"])
+    fixed = [{"index": i, "title": s["title"], "blocks": s["blocks"]} for i, s in enumerate(new["sections"])]
+    fixed[0]["blocks"][0]["steps"][0]["latex"] = r"12 \times 12 = 144"
+    pipeline.change(res, "save", {"title": "T", "sections": fixed})
+    last = pipeline.load_notes(res["folder"])
+    assert not any("146" in w for w in last["warnings"]) and "unclear" not in last["sections"][0]["blocks"][0]["steps"][0]["text"]

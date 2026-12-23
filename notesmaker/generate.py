@@ -167,6 +167,15 @@ def _prompt(chunk, n, total, title, previous):
     return f"{PROMPT}{context}\n\nSOURCE BEGINS\n{body}\nSOURCE ENDS\n"
 
 
+def rewrite_prompt(chunk, title, section, others, request):
+    ask = f'\nThe notes "{title}" are finished, but the teacher wants the section "{section}" written again. Return only that section, with no glossary block.'
+    if others:
+        ask += f' The same source also has these finished sections, so do not cover their topics: {"; ".join(others)}.'
+    if request.strip():
+        ask += f"\nThe teacher's request, which comes before the DEPTH rules but not before the other RULES: {request.strip()[:1000]}"
+    return _prompt(chunk, 1, 1, "", []) + ask + "\n"
+
+
 def command(provider, tmp):
     exe = tools.find(provider)
     if not exe:
@@ -368,6 +377,38 @@ def problems(sections, units):
     return found
 
 
+def _write(provider, prompt, chunk, ids, images, say, cancel=None, call=_call, whole=True):
+    """One AI answer, asked for once more when it has faults. Returns (title, sections).
+    whole=False: the sections cover only a part of the chunk, so what they leave out is no fault."""
+    best = None
+    for attempt in (1, 2):
+        again = " (second try)" if attempt == 2 else ""
+        try:
+            raw = call(provider, prompt, cancel, lambda sec: say(sec, again))
+            new_title, new = check_answer(raw, ids, images)
+            score = min(kept(text, new) for _, text in chunk) if whole else 1.0
+            faults = problems(new, {u["id"]: u for u, _ in chunk}.values() if whole else ())
+            rank = score >= THIN, -len(faults), score
+            if best is None or rank > best[0]:
+                best = rank, new_title, new
+            if score >= THIN and not faults:
+                break
+            if score < THIN:
+                faults = ["It left out much of the source. Cover every fact, table, equation and code block above.", *faults]
+            prompt += "\n\nYour last answer had these faults. Write the complete notes again without them:\n- " + "\n- ".join(faults[:12])
+        except GenerateError as exc:
+            # Only a malformed answer is worth a second call; sign-in and limit errors are not.
+            if attempt == 2 and best:
+                break
+            if attempt == 2 or not re.search("expected notes format|incomplete answer", str(exc)):
+                raise
+    _, new_title, new = best
+    if whole and kept("\n".join(text for _, text in chunk), new) < EMPTY:
+        raise GenerateError(f"{provider} returned almost nothing from your file, so no notes were saved. "
+                            "Try again, or choose another AI provider.")
+    return new_title, new
+
+
 def generate(sources, provider, progress=lambda message, fraction: None, cancel=None, call=_call):
     """Return the shared notes document used by both renderers."""
     units = [u for s in sources for u in s.units]
@@ -378,37 +419,27 @@ def generate(sources, provider, progress=lambda message, fraction: None, cancel=
         raise GenerateError("There is no readable text to turn into notes.")
     title, sections = "", []
     for n, chunk in enumerate(chunks, 1):
-        prompt = _prompt(chunk, n, len(chunks), title, [s["title"] for s in sections])
-        best = None
-        for attempt in (1, 2):
-            again = " (second try)" if attempt == 2 else ""
-            try:
-                raw = call(provider, prompt, cancel, lambda sec: progress(
-                    f"Writing part {n} of {len(chunks)} with {provider}{again}: {sec} s", (n - 1) / len(chunks)))
-                new_title, new = check_answer(raw, ids, images)
-                score = min(kept(text, new) for _, text in chunk)
-                faults = problems(new, {u["id"]: u for u, _ in chunk}.values())
-                rank = score >= THIN, -len(faults), score
-                if best is None or rank > best[0]:
-                    best = rank, new_title, new
-                if score >= THIN and not faults:
-                    break
-                if score < THIN:
-                    faults = ["It left out much of the source. Cover every fact, table, equation and code block above.", *faults]
-                prompt += "\n\nYour last answer had these faults. Write the complete notes again without them:\n- " + "\n- ".join(faults[:12])
-            except GenerateError as exc:
-                # Only a malformed answer is worth a second call; sign-in and limit errors are not.
-                if attempt == 2 and best:
-                    break
-                if attempt == 2 or not re.search("expected notes format|incomplete answer", str(exc)):
-                    raise
-        _, new_title, new = best
-        if kept("\n".join(text for _, text in chunk), new) < EMPTY:
-            raise GenerateError(f"{provider} returned almost nothing from your file, so no notes were saved. "
-                                "Try again, or choose another AI provider.")
+        new_title, new = _write(provider, _prompt(chunk, n, len(chunks), title, [s["title"] for s in sections]), chunk, ids, images,
+                                lambda sec, again: progress(f"Writing part {n} of {len(chunks)} with {provider}{again}: {sec} s", (n - 1) / len(chunks)), cancel, call)
         title = title or new_title
         sections += new
     return assemble(title or "Notes", sections, units, images)
+
+
+WRONG_SUM = " [unclear: this calculation does not add up, check it]"
+
+
+def check_sums(sections):
+    """Mark each step whose arithmetic is wrong, and return the warnings. Can run again after an edit."""
+    warnings = []
+    for s in sections:
+        for b in s["blocks"]:
+            for f in _formulas(b):
+                found = mistakes(f["latex"])
+                warnings += [f"Check this calculation in \"{s['title']}\": {m}" for m in found]
+                if "text" in f:
+                    f["text"] = f["text"].replace(WRONG_SUM, "") + (WRONG_SUM if found else "")
+    return warnings
 
 
 def assemble(title, sections, units, images):
@@ -436,7 +467,7 @@ def assemble(title, sections, units, images):
                     blocks.append({"type": "image", "origin": "source", "image_id": iid, "caption": images[iid]["alt"]})
         if not blocks and not notes:
             continue
-        out.append({"title": s["title"], "sources": [by_id[i]["label"] for i in s["source_ids"]], "blocks": blocks, "notes": notes})
+        out.append({"title": s["title"], "source_ids": s["source_ids"], "sources": [by_id[i]["label"] for i in s["source_ids"]], "blocks": blocks, "notes": notes})
     tables = [{"type": "table", "origin": "added", "caption": "", "header": [head, "Meaning"], "rows": list(found.values())}
               for head, found in (("Term", terms), ("Symbol", symbols)) if found]
     if tables:
@@ -447,15 +478,9 @@ def assemble(title, sections, units, images):
     withtext = [u for u in units if u["text"]]
     missing = {i for u in withtext if _question(u) and u["id"] not in used for i in [_question(u)]}
     warnings += [f"There is no solution to {q}." for q in sorted(missing)]
-    for s in sections:
-        for b in s["blocks"]:
-            for f in _formulas(b):
-                for m in mistakes(f["latex"]):
-                    warnings.append(f"Check this calculation in \"{s['title']}\": {m}")
-                    if "text" in f:
-                        f["text"] += " [unclear: this calculation does not add up, check it]"
+    warnings += check_sums(out)
     return {
-        "title": title, "sections": out, "images": images, "warnings": warnings,
+        "title": title, "sections": out, "images": images, "units": [{k: u[k] for k in ("id", "label", "text")} for u in withtext], "warnings": warnings,
         "coverage": {"total": len(withtext), "unused": [u["label"] for u in withtext if u["id"] not in used],
                      "partly": [u["label"] for u in withtext if u["id"] in used and kept(u["text"], sections) < THIN],
                      "unused_images": [im["file"] for i, im in images.items() if i not in shown]},

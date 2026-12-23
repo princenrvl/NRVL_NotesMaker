@@ -18,7 +18,7 @@ from werkzeug.serving import make_server
 from . import brand, tools, web_ai
 from .extract import ExtractError
 from .generate import Cancelled, GenerateError, make_chunks
-from .pipeline import OUTPUTS, PROVIDERS, choose, convert, extract_all, zip_all
+from .pipeline import OUTPUTS, PROVIDERS, change, choose, convert, extract_all, load_notes, zip_all
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK, OUTPUT = ROOT / ".work", ROOT / "output"
@@ -137,19 +137,27 @@ def api_generate(jid):
         return jsonify(error="Choose an output type and an AI provider."), 400
     if not job["sources"]:
         return jsonify(error="None of these files can be used."), 400
-    choice = [str(data.get(k) or "") for k in ("service", "model", "key")]  # the key is never logged or saved
+    extra = chosen(data)
+    return start(job, lambda say: convert(job["sources"], output, provider, OUTPUT, say, job["cancel"], brand=brand.load(), logo=brand.logo(), **choose(provider, *extra)))
+
+
+def chosen(data):
+    return [str(data.get(k) or "") for k in ("service", "model", "key")]  # the key is never logged or saved
+
+
+def start(job, make):
+    """Run make(progress) in the background. Its result replaces the job's result; after a failure the old one stays."""
     with lock:
         if job["state"] == "running":
             return jsonify(error="These notes are already being made."), 409
-        job.update(state="running", message="Starting", fraction=0, result=None, cancel=threading.Event())
+        job.update(state="running", message="Starting", fraction=0, cancel=threading.Event())
 
     def work():
         try:
-            result = convert(job["sources"], output, provider, OUTPUT,
-                             lambda m, f: job.update(message=m, fraction=f), job["cancel"], brand=brand.load(), logo=brand.logo(), **choose(provider, *choice))
+            result = make(lambda m, f: job.update(message=m, fraction=f))
             job.update(state="done", message="Done", fraction=1, result=result)
         except Cancelled:
-            job.update(state="cancelled", message="Cancelled. No notes were saved.")
+            job.update(state="cancelled", message="Cancelled. Nothing was changed.")
         except (GenerateError, ExtractError) as exc:
             job.update(state="error", message=str(exc))
         except Exception as exc:
@@ -157,6 +165,28 @@ def api_generate(jid):
             job.update(state="error", message=f"Something went wrong while building the notes ({type(exc).__name__}: {exc}).")
     threading.Thread(target=work, daemon=True).start()
     return jsonify(ok=True)
+
+
+@app.get("/api/notes/<jid>")
+def api_notes(jid):
+    result = get_job(jid)["result"] or abort(404)
+    try:
+        doc = load_notes(result["folder"])
+    except GenerateError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(title=doc["title"], undo=bool(result.get("undo")), sections=[
+        {"index": i, "title": s["title"], "blocks": s["blocks"], "notes": len(s["notes"]), "redo": bool(s.get("source_ids"))} for i, s in enumerate(doc["sections"])])
+
+
+@app.post("/api/change/<jid>/<action>")
+def api_change(jid, action):
+    job, data = get_job(jid), request.get_json(force=True)
+    result, provider = job["result"] or abort(404), data.get("provider") or "claude"
+    if action not in ("save", "redo", "undo") or provider not in PROVIDERS:
+        abort(404)
+    extra = chosen(data)
+    return start(job, lambda say: change(result, action, data, provider, say, job["cancel"], brand.load(), brand.logo(),
+                                         **(choose(provider, *extra) if action == "redo" else {})))
 
 
 @app.get("/api/job/<jid>")

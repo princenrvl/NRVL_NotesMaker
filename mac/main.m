@@ -105,11 +105,11 @@
 
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     if (quitting || !home) return NSTerminateNow;
-    [web evaluateJavaScript:@"busy" completionHandler:^(id busy, NSError *e) {
+    [web evaluateJavaScript:@"busy ? 1 : dirty ? 2 : 0" completionHandler:^(id busy, NSError *e) {
         BOOL stop = YES;
-        if ([busy isKindOfClass:NSNumber.class] && [busy boolValue]) {
+        if ([busy isKindOfClass:NSNumber.class] && [busy intValue]) {
             NSAlert *a = [NSAlert new];
-            a.messageText = @"Notes are still being made.";
+            a.messageText = [busy intValue] == 1 ? @"Notes are still being made." : @"You have unsaved changes in the Edit tab.";
             a.informativeText = @"If you quit now, they are not saved.";
             [a addButtonWithTitle:@"Keep Working"];
             [a addButtonWithTitle:@"Quit"];

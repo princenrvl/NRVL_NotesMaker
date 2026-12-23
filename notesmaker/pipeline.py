@@ -8,7 +8,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import extras, tools, web_ai
+from . import edit, extras, tools, web_ai
 from .brand import LOGO
 from .extract import ExtractError, extract
 from .generate import GenerateError, generate, student_edition
@@ -17,6 +17,7 @@ from .render_html import HtmlRenderer
 from .render_latex import LatexRenderer
 
 PROVIDERS = {"claude": "claude", "codex": "codex", "local": "the local model", "api": "the web API"}  # name: how messages call it
+PREVIOUS = "notes-previous.json"  # the document before the last change, for Undo
 OUTPUTS = {"latex": ("tex",), "html": ("html",), "both": ("tex", "html")}
 EDITIONS = ("teacher", "student")
 AIDS = {"cards": "flashcards", "practice": "practice", "sheet": "revision-sheet"}  # study aids; safe for students
@@ -63,9 +64,9 @@ def convert(sources, output, provider, out_parent, progress=lambda message, frac
 
 def build(doc, formats, out_parent, image_dir, warnings=(), brand=None, logo=None):
     """Render both editions and the study aids into a new folder. Returns a summary for the GUI and the command line."""
-    doc = {**doc, "brand": {**(brand or {}), "logo": bool(logo)}}
+    doc = {**doc, "brand": {**(brand or {}), "logo": bool(logo)}, "warnings": [*warnings, *doc.get("warnings", [])]}
     folder = new_folder(out_parent, doc["title"])
-    warnings, files, lost = [*warnings, *doc.get("warnings", [])], {}, set()
+    warnings, files, lost = list(doc["warnings"]), {}, set()
     if doc["images"] or logo:
         (folder / "images").mkdir()
         if logo:
@@ -122,6 +123,46 @@ def build(doc, formats, out_parent, image_dir, warnings=(), brand=None, logo=Non
             "compiler": bool(tools.find("pdflatex"))}
 
 
+def load_notes(folder, name="notes.json"):
+    try:
+        return json.loads(Path(folder, name).read_text("utf-8"))
+    except (OSError, ValueError):
+        raise GenerateError("The saved notes were moved, deleted or changed outside the app, so they cannot be edited.") from None
+
+
+def rebuild(result, doc, brand=None, logo=None):
+    """Make the files of one notes folder again from a changed document. The old files stay until the new ones are ready."""
+    folder = Path(result["folder"])
+    load_notes(folder)
+    formats = [f for f in ("tex", "html") if f"teacher.{f}" in result["files"]]
+    with tempfile.TemporaryDirectory(prefix=".new-", dir=folder.parent) as tmp:
+        new = build(doc, formats, tmp, folder / "images", brand=brand, logo=logo)
+        fresh = Path(new["folder"])
+        shutil.copyfile(folder / "notes.json", folder / PREVIOUS)
+        (folder / "images" / LOGO).unlink(missing_ok=True)
+        for p in sorted(fresh.rglob("*")):
+            if p.is_file():
+                target = folder / p.relative_to(fresh)
+                target.parent.mkdir(exist_ok=True)
+                p.replace(target)
+        for name in set(result["files"].values()) - set(new["files"].values()):  # such as a practice page with no questions left
+            (folder / name).unlink(missing_ok=True)
+    return {**new, "folder": str(folder), "undo": True}
+
+
+def change(result, action, data, provider="claude", progress=lambda message, fraction: None, cancel=None, brand=None, logo=None, **kw):
+    """action: "save" the teacher's edits, "redo" one section, or "undo" the last change."""
+    folder = result["folder"]
+    if action == "undo":
+        doc = load_notes(folder, PREVIOUS)
+    elif action == "redo":
+        doc = edit.redo(load_notes(folder), int(data["index"]), str(data.get("request") or ""), PROVIDERS[provider], progress, cancel, **kw)
+    else:
+        doc = edit.apply(load_notes(folder), data.get("title"), data.get("sections") or [])
+    progress("Building the files", 0.8)
+    return rebuild(result, doc, brand, logo)
+
+
 def coverage_text(c):
     lines = [f"{c['total'] - len(c['unused'])} of {c['total']} source parts are used in the notes."]
     if c["unused"]:
@@ -157,11 +198,11 @@ def compile_pdf(folder, name):
 
 
 def zip_all(folder):
-    """Everything a teacher exports. notes.json stays out: it is the app's working copy."""
+    """Everything a teacher exports. The .json files stay out: they are the app's working copies."""
     folder = Path(folder)
     target = folder / "all-notes.zip"
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(folder.rglob("*")):
-            if p.is_file() and p.suffix != ".zip" and p.name != "notes.json":
+            if p.is_file() and p.suffix not in (".zip", ".json"):
                 z.write(p, p.relative_to(folder))
     return target

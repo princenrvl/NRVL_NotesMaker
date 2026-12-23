@@ -69,7 +69,13 @@ In LM Studio or `llama-server`, start the server on its usual port (1234 or 8080
 2. **Options:** choose Both, LaTeX or HTML, and the AI provider. Open **Your branding** to add your college, course, name and logo. They are saved on this Mac and are not sent to the AI.
 3. **Generate:** progress shows the current part. Cancel stops the AI command at once.
 4. **Preview:** switch between HTML, LaTeX and PDF, and between the teacher and student editions.
-5. **Export:** copy or download. Everything is also saved in `Documents/NRVL_NotesMaker`, or in `output/` when you run from source.
+5. **Edit** (optional): open the **Edit** tab.
+   - Fix text, tables and formulas, or delete blocks and whole sections.
+   - Choose who sees a block. **Solution: hidden from students** keeps it out of every student file.
+   - Select **Write this section again** to have the AI replace one section. You can say what should change. This is one more AI call.
+   - **Save changes** updates every format, both editions and the study aids. **Undo last save** goes back one step.
+   - Editing works until you quit the app or make new notes.
+6. **Export:** copy or download. Everything is also saved in `Documents/NRVL_NotesMaker`, or in `output/` when you run from source.
 
 **What is sent to the AI:** the text of your files. Speaker notes and image files are not sent.
 
