@@ -53,9 +53,9 @@ def main():
         deck.save(HERE / "kmeans.pptx")
 
         md = Path(HERE, "regression.md").read_text()
-        Path(tmp, "r.md").write_text(md + f"\n\n## Errors\n\nErrors often follow a bell curve.\n\n![Bell-shaped curve]({png})\n")
-        subprocess.run(["pandoc", str(Path(tmp, "r.md")), "-o", str(HERE / "regression.docx")], check=True)
-        subprocess.run(["pandoc", str(Path(tmp, "r.md")), "-o", str(HERE / "regression.pdf"), "--pdf-engine=pdflatex"], check=True)
+        Path(tmp, "r.md").write_text(md + f"\n\n## Errors\n\nErrors often follow a bell curve.\n\n![Bell-shaped curve]({png.name})\n")
+        subprocess.run(["pandoc", str(Path(tmp, "r.md")), "-o", str(HERE / "regression.docx")], check=True, cwd=tmp)
+        subprocess.run(["pandoc", str(Path(tmp, "r.md")), "-o", str(HERE / "regression.pdf"), "--pdf-engine=pdflatex"], check=True, cwd=tmp)
 
 
 if __name__ == "__main__":
