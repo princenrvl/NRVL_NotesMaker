@@ -1,12 +1,14 @@
 """Shared notes document -> one self-contained HTML file."""
 import base64
+import json
 import re
 from html import escape
 from pathlib import Path
 
 from .brand import LOGO
-from .generate import CALLOUTS, reading_guide
-from .inline import parse
+from .explore import points, tree
+from .generate import CALLOUTS, EXPLORE, GLOSSARY, QUIZ, WORKED, box_title, new_page, reading_guide, right_option
+from .inline import parse, pieces
 
 TEMPLATE = Path(__file__).parent / "web" / "notes.html"
 
@@ -37,8 +39,14 @@ class HtmlRenderer:
         return self.tokens(parse(text))
 
     def paras(self, text, tag=""):
-        parts = [self.inline(p) for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
-        return "".join(f"<p>{tag if i == 0 else ''}{p}</p>" for i, p in enumerate(parts))
+        out = []
+        for i, (kind, v) in enumerate(pieces(text)):
+            lead = tag if i == 0 else ""
+            if kind == "p":
+                out.append(f"<p>{lead}{self.inline(v)}</p>")
+            else:
+                out.append((f"<p>{lead}</p>" if lead else "") + ("<ul>" if kind == "ul" else f'<ol start="{kind}">') + "".join(f"<li>{self.inline(x)}</li>" for x in v) + ("</ul>" if kind == "ul" else "</ol>"))
+        return "".join(out)
 
     @staticmethod
     def code(text, language=""):
@@ -59,10 +67,10 @@ class HtmlRenderer:
         if t == "worked":
             steps = "".join(f"<li>{self.paras(s['text'])}{self.display(s['latex']) if s['latex'].strip() else ''}</li>" for s in b["steps"])
             check = self.paras(b["check"], "<strong>Check:</strong> ") if b["check"].strip() else ""
-            return (f'<aside class="callout worked"><p class="label">Step by step: {self.inline(b["title"])} {tag}</p>{self.paras(b["problem"])}'
+            return (f'<aside class="callout worked"><p class="label">{WORKED}: {self.inline(box_title(b))} {tag}</p>{self.paras(b["problem"])}'
                     f'<ol class="steps">{steps}</ol>{self.paras(b["answer"], "<strong>Answer:</strong> ")}{check}</aside>')
         if t == "flow":
-            steps = "".join(f"<li><strong>{i}. {self.inline(s['label'])}</strong>{'<br>' + self.inline(s['detail']) if s['detail'].strip() else ''}</li>" for i, s in enumerate(b["steps"], 1))
+            steps = "".join(f"<li><strong>{i}. {self.inline(s['label'])}</strong>{'<p>' + self.inline(s['detail']) + '</p>' if s['detail'].strip() else ''}</li>" for i, s in enumerate(b["steps"], 1))
             return f'<figure><p class="label">{self.inline(b["title"])} {tag}</p><ol class="flow">{steps}</ol></figure>'
         if t == "bars":
             top = max(b["values"])
@@ -71,7 +79,7 @@ class HtmlRenderer:
         if t == "paragraph":
             return self.paras(b["text"], tag)
         if t == "subheading":
-            return f"<h3>{self.inline(b['text'])}</h3>"
+            return f"<h3{' class=fresh' if new_page(b) else ''}>{self.inline(b['text'])}</h3>"
         if t == "list":
             el = "ol" if b["ordered"] else "ul"
             return (f"<p>{tag}</p>" if tag else "") + f"<{el}>" + "".join(f"<li>{self.inline(i)}</li>" for i in b["items"]) + f"</{el}>"
@@ -82,6 +90,12 @@ class HtmlRenderer:
             head = "<thead><tr>" + "".join(f'<th scope="col">{self.inline(c)}</th>' for c in b["header"]) + "</tr></thead>" if b["header"] else ""
             body = "".join("<tr>" + "".join(f"<td>{self.inline(c)}</td>" for c in r) + "</tr>" for r in b["rows"])
             return f'<div class="scroll" tabindex="0" role="region" aria-label="Table"><table>{cap}{head}<tbody>{body}</tbody></table></div>'
+        if t == "explore":
+            data = {"tree": tree(b["expression"], [i["symbol"] for i in b["inputs"]]), "inputs": [{**i, "name": self.inline(i["name"])} for i in b["inputs"]], "result": self.inline(b["result"])}  # names as safe HTML, with their math
+            rows = "".join(f"<tr><td>{x:g}</td><td>{y:.4g}</td></tr>" for x, y in points(b))  # for print, and without JavaScript
+            return (f'<aside class="quiz explore" data-explore="{escape(json.dumps(data))}"><p class="label">{EXPLORE}: {self.inline(b["title"])} {tag}</p>'
+                    f'{self.display(b["latex"]) if b["latex"].strip() else ""}<table class="static"><thead><tr><th scope="col">{self.inline(b["inputs"][0]["name"])}</th>'
+                    f'<th scope="col">{self.inline(b["result"])}</th></tr></thead><tbody>{rows}</tbody></table>{self.paras(b["notice"])}</aside>')
         if t == "equation":
             return self.display(b["latex"], tag)
         if t == "image":
@@ -94,14 +108,16 @@ class HtmlRenderer:
             data = base64.b64encode(path.read_bytes()).decode()
             return f'<figure><img alt="{escape(im["alt"])}" src="data:image/{mime};base64,{data}"><figcaption>{tag}{cap}</figcaption></figure>'
         if t == "callout":
-            title = CALLOUTS[b["kind"]][0] + (": " + self.inline(b["title"]) if b["title"].strip() else "")
+            title = CALLOUTS[b["kind"]][0] + (": " + self.inline(box_title(b)) if box_title(b) else "")
             return f'<aside class="callout {b["kind"]}"><p class="label">{title} {tag}</p>{self.paras(b["text"])}</aside>'
         options = "<ol class='options'>" + "".join(f"<li>{self.inline(o)}</li>" for o in b["options"]) + "</ol>" if b["options"] else ""
         if b["answer"] is None:
             answer = '<p class="blank">Your answer:</p>'
         else:
+            right = right_option(b)
             answer = f'<details class="answer"><summary>Show answer</summary><p><strong>{self.inline(b["answer"])}</strong></p>{self.paras(b["explanation"])}</details>'
-        return f'<aside class="quiz"><p class="label">Check yourself {tag}</p>{self.paras(b["question"])}{options}{answer}</aside>'
+        pick = "" if b["answer"] is None or right is None else f' data-right="{right}"'
+        return f'<aside class="quiz"{pick}><p class="label">{QUIZ} {tag}</p>{self.paras(b["question"])}{options}{answer}</aside>'
 
     def brand(self):
         b, path = self.doc.get("brand") or {}, self.image_dir / LOGO
@@ -119,11 +135,11 @@ class HtmlRenderer:
             src = f'<p class="source">Source: {escape("; ".join(s["sources"]))}</p>' if s["sources"] else ""
             notes = "".join(f'<aside class="speaker"><p class="label">Speaker notes (teacher only): {escape(x["label"])}</p>'
                             + "".join(f"<p>{escape(p)}</p>" for p in re.split(r"[\n\v]+", x["text"]) if p.strip()) + "</aside>" for x in s["notes"])
-            body.append(f'<section id="s{n}"><details open><summary><h2>{n}. {title}</h2></summary>{src}'
+            body.append(f'<section id="s{n}"{" data-words" if s["title"] == GLOSSARY else ""}><details open><summary><h2><span class="num">{n}</span>{title}</h2></summary>{src}'
                         + "\n".join(map(self.block, s["blocks"])) + notes + "</details></section>")
         guide = "; ".join(f'<strong class="{k} kind">{label}</strong> is {what}' for k, label, what in reading_guide(self.doc))
         if guide:
-            guide = f'<p class="guide"><strong>How to read these notes.</strong> {guide}. <span class="added">Added</span> marks anything that is not in the source.</p>'
+            guide = f'<p class="guide"><strong>Colour key.</strong> {guide}. <span class="added">Added</span> marks anything that is not in the source.</p>'
         plain = re.sub(r"\\\(|\\\)|\*\*|`", "", self.doc["title"])
         values = {"TITLE_TEXT": escape(plain), "TITLE": self.inline(self.doc["title"]), "TOC": "".join(toc), "BODY": "\n".join(body),
                   "GUIDE": guide, "BRAND": self.brand(),

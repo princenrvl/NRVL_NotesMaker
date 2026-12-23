@@ -6,12 +6,13 @@ import subprocess
 import tempfile
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import edit, extras, make, tools, web_ai
 from .brand import LOGO
 from .extract import ExtractError, extract
-from .generate import GenerateError, _call, generate, student_edition
+from .generate import GLOSSARY, OLD_GLOSSARY, GenerateError, _call, generate, student_edition
 from .inline import MathBank
 from .render_html import HtmlRenderer
 from .render_latex import LatexRenderer
@@ -111,10 +112,7 @@ def build(doc, formats, out_parent, image_dir, warnings=(), brand=None, logo=Non
                 for im in sorted((folder / "images").glob("*")):
                     z.write(im, f"images/{im.name}")
             files[f"{edition}.zip"] = f"overleaf-{edition}.zip"
-        for name in [*EDITIONS, "sheet"]:
-            if f"{name}.tex" not in files:
-                continue
-            pdf, problem = compile_pdf(folder, files[f"{name}.tex"][:-4])
+        for name, (pdf, problem) in compile_all(folder, {n: files[f"{n}.tex"][:-4] for n in (*EDITIONS, "sheet") if f"{n}.tex" in files}).items():
             if pdf:
                 files[f"{name}.pdf"] = pdf.name
             elif problem:
@@ -127,9 +125,12 @@ def build(doc, formats, out_parent, image_dir, warnings=(), brand=None, logo=Non
 
 def load_notes(folder, name="notes.json"):
     try:
-        return json.loads(Path(folder, name).read_text("utf-8"))
+        doc = json.loads(Path(folder, name).read_text("utf-8"))
     except (OSError, ValueError):
         raise GenerateError("The saved notes were moved, deleted or changed outside the app, so they cannot be edited.") from None
+    for s in doc["sections"]:
+        s["title"] = GLOSSARY if s["title"] == OLD_GLOSSARY else s["title"]
+    return doc
 
 
 def rebuild(result, doc, brand=None, logo=None):
@@ -174,12 +175,11 @@ def make_extra(result, kind, data, provider="claude", progress=lambda message, f
         name = MADE[f"{kind}-{edition}"].format(n)
         (folder / f"{name}.{ending}").write_text(text, encoding="utf-8")
         files[f"{kind}-{edition}.{ending}"] = f"{name}.{ending}"
-        if ending == "tex":
-            pdf, problem = compile_pdf(folder, name)
-            if pdf:
-                files[f"{kind}-{edition}.pdf"] = pdf.name
-            elif problem:
-                warnings.append(f"The {'marking scheme' if edition == 'teacher' else 'question paper'} LaTeX file did not compile: {problem}")
+    for edition, (pdf, problem) in compile_all(folder, {e: MADE[f"{kind}-{e}"].format(n) for e, ending in texts if ending == "tex"}).items():
+        if pdf:
+            files[f"{kind}-{edition}.pdf"] = pdf.name
+        elif problem:
+            warnings.append(f"The {'marking scheme' if edition == 'teacher' else 'question paper'} LaTeX file did not compile: {problem}")
     return {**result, "files": files, "made": {**result.get("made", {}), kind: warnings}}
 
 
@@ -207,6 +207,12 @@ def coverage_text(c):
     return "\n".join(lines + ["", "Based on the sources the AI listed and a word check. Check important slides yourself."]) + "\n"
 
 
+def compile_all(folder, names):
+    """names: {key: file name without ending}. Makes the PDFs at the same time and returns {key: (pdf path, problem)}."""
+    with ThreadPoolExecutor(3) as pool:
+        return dict(zip(names, pool.map(lambda name: compile_pdf(folder, name), names.values())))
+
+
 def compile_pdf(folder, name):
     """Return (pdf path, problem). Both None when no compiler is installed."""
     exe = tools.find("pdflatex")
@@ -216,9 +222,12 @@ def compile_pdf(folder, name):
         shutil.copyfile(folder / f"{name}.tex", Path(tmp, f"{name}.tex"))
         if (folder / "images").is_dir():
             shutil.copytree(folder / "images", Path(tmp, "images"))
-        for _ in range(3):  # contents list and longtable widths need repeat runs
+        # The contents list and long tables need repeat runs, until the notes LaTeX keeps for itself stop changing. The first run writes no PDF.
+        kept = lambda: [Path(tmp, f"{name}.{x}").read_bytes() for x in ("aux", "toc", "out") if Path(tmp, f"{name}.{x}").is_file()]
+        for turn in range(4):
+            before = kept()
             try:
-                res = subprocess.run([exe, "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", f"{name}.tex"],
+                res = subprocess.run([exe, *(["-draftmode"] if turn == 0 else []), "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", f"{name}.tex"],
                                      cwd=tmp, env=tools.child_env(), capture_output=True, timeout=180)
             except subprocess.TimeoutExpired:
                 return None, "it took longer than 3 minutes."
@@ -226,6 +235,8 @@ def compile_pdf(folder, name):
                 log = res.stdout.decode("utf-8", "replace")
                 found = re.search(r"^! .*(?:\n.*){0,3}", log, re.M)
                 return None, (found[0] if found else log[-300:]).strip()
+            if turn and kept() == before:
+                break
         shutil.copyfile(Path(tmp, f"{name}.pdf"), folder / f"{name}.pdf")
     return folder / f"{name}.pdf", None
 

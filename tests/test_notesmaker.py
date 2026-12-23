@@ -1,16 +1,20 @@
 import io
 import json
+import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 import zipfile
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from notesmaker import brand, extract as ex, extras, generate as gen, pipeline, tools
-from notesmaker.inline import MathBank, clean_math
+from notesmaker import brand, explore, extract as ex, extras, generate as gen, pipeline, render_latex, tools
+from notesmaker.inline import MathBank, clean_math, pieces
+from notesmaker.render_html import HtmlRenderer
 from notesmaker.render_latex import escape, escape_code
 
 SAMPLES = Path(__file__).parent.parent / "samples"
@@ -176,8 +180,8 @@ def test_editions_coverage_and_images(built):
         assert "PRIVATE-REMARK" in teacher and "SECRET-ANSWER" in teacher and "Added" in teacher and "slide 1" in teacher
         assert "Created by NRVL Apps" in teacher and "Created by NRVL Apps" in student
         assert not any(s in student for s in ("PRIVATE-REMARK", "SECRET-ANSWER", "SECRET-WHY", "SOLUTION-3", "SOLUTION-CHECK", "KEPT-SOLUTION"))
-        assert "Your answer" in student and "Lecture example" in student and "Picture this" in student
-        assert "SOLUTION-3" in teacher and teacher.count("Key terms and symbols") >= 1 and "error" in teacher
+        assert "Your answer" in student and "Lecture example" in student and "Like in real life" in student
+        assert "SOLUTION-3" in teacher and teacher.count("Word and symbol bank") >= 1 and "error" in teacher
     assert built["coverage"]["unused"] == ["kmeans.pptx, slide 3"]
     html = (d / "notes-teacher.html").read_text()
     assert "data:image/png;base64" in html and "<math" in html and "%%" not in html.split("<main")[1]
@@ -662,3 +666,158 @@ def test_quit_in_the_mac_app_ends_cleanly(tmp_path):
         assert proc.wait(10) == 0, proc.stderr.read()  # the window is still open here, so stdin is too
     finally:
         proc.kill()
+
+
+def test_lists_written_as_lines_inside_boxes():
+    assert pieces("Steps:\n1. a\n2. b\n- x\n- y\n3. c\n4. d") == [("p", "Steps:"), (1, ["a", "b"]), ("ul", ["x", "y"]), (3, ["c", "d"])]
+    assert pieces("1. a\n\n2. b") == [(1, ["a", "b"])]
+    assert pieces("one\ntwo\n\nthree") == [("p", "one\ntwo"), ("p", "three")]
+    assert pieces("2020. A good year\n- 5 degrees") == [("p", "2020. A good year"), ("p", "- 5 degrees")]
+
+
+def test_box_names_and_new_pages():
+    assert gen.box_title({"title": "Pipeline Intuition"}) == "Pipeline" and gen.box_title({"title": "Intuition"}) == "Intuition"
+    fresh = lambda text: gen.new_page({"type": "subheading", "text": text})
+    assert fresh("Question 2") and fresh("Q3: Trees") and not fresh("(a) Recall") and not fresh("Quality 1") and not fresh("Question 2 (b)")
+
+
+def test_box_colours_are_readable():
+    """White text on every colour of every title bar, at least 4.5:1."""
+    def light(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        return sum(w * (x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4) for w, x in zip((.2126, .7152, .0722), c))
+    tex = dict(re.findall(r"\\definecolor\{(\w+)\}\{HTML\}\{(\w+)\}", render_latex.PREAMBLE))
+    css = Path(render_latex.__file__).with_name("web").joinpath("notes.html").read_text()
+    for kind in [*gen.CALLOUTS, "worked"]:
+        for name, var in ((kind, "a"), (kind + "2", "b")):
+            assert 1.05 / (light(tex[name]) + .05) >= 4.5, name
+            assert f"--{kind}-{var}:#{tex[name].lower()}" in css  # both outputs use the same colours
+
+
+@pytest.mark.skipif(not tools.find("pdflatex"), reason="no pdflatex")
+def test_tables_boxes_and_sections_on_pages(tmp_path):
+    """compiles: a table that fits stays whole, a long one repeats its heading, and every section starts a page."""
+    import pypdfium2
+    table = lambda n, mark: {"type": "table", "origin": "source", "caption": mark, "header": ["HEAD" + mark, "B"], "rows": [[f"{mark}{i}x", "b"] for i in range(n)]}
+    text = {"type": "paragraph", "origin": "source", "text": "Filler words. " * 330}
+    box = {"type": "callout", "origin": "source", "kind": "note", "title": "BOXTOP", "text": "word " * 150 + "BOXEND"}
+    sec = lambda title, *blocks: {"title": title, "sources": [], "blocks": list(blocks), "notes": []}
+    doc = {"title": "Pages", "sections": [sec("One", text, table(15, "S")), sec("Two", table(70, "L")), sec("Three", text, box)], "images": {}, "units": [], "warnings": [],
+           "coverage": {"total": 0, "unused": [], "partly": [], "unused_images": []}}
+    r = pipeline.build(doc, ("tex",), tmp_path, tmp_path)
+    pages = [p.get_textpage().get_text_range() for p in pypdfium2.PdfDocument(Path(r["folder"], r["files"]["teacher.pdf"]))]
+    on = lambda word: [i for i, p in enumerate(pages) if word in p]
+    assert on("HEADS") == on("S0x") == on("S14x") and len(on("S0x")) == 1
+    assert len(on("HEADL")) == len({*on("L0x"), *on("L35x"), *on("L69x")}) >= 2
+    assert on("BOXTOP") == on("BOXEND")
+    assert all(pages[on(first)[0]].strip().startswith(("Pages", "Teacher")) for first in ("HEADL",)) and on("HEADL")[0] > on("S14x")[0]
+
+
+# ---------- sliders, parallel parts, timing ----------
+
+def slider_block(expression="1/(k + r)", **first):
+    return {"type": "explore", "origin": "added", "title": "Rank score", "latex": r"s = \frac{1}{k + r}", "expression": expression, "result": "Score", "notice": "Move the rank.",
+            "inputs": [{"symbol": "r", "name": "Rank", "min": 1, "max": 100, "step": 1, "start": 1, **first}, {"symbol": "k", "name": r"Constant \(k\)", "min": 10, "max": 90, "step": 5, "start": 50}]}
+
+
+def test_slider_formulas_are_checked():
+    assert explore.tree("-exp(k)*r^2", ["k", "r"]) == ["*", ["neg", ["exp", "k"]], ["^", "r", 2]]
+    assert explore.checked(slider_block())["type"] == "explore" and explore.points(slider_block())[0] == (1, 1 / 51)
+    for bad in ("__import__('os')", "k.r", "(lambda: 1)()", "k if r else 1", "'a'*9", "x + 1", "min(k)", "9**9**9**9", "log(0*r)", "1/(r - 1)", "(0 - k)**0.5", ""):
+        assert explore.checked(slider_block(bad))["type"] == "equation", bad
+    assert explore.checked(slider_block(step=0))["type"] == "equation" and explore.checked(slider_block(start=500))["type"] == "equation"
+    assert explore.checked({**slider_block("bad("), "latex": ""}) is None
+
+
+def test_slider_operations_match_the_page():
+    page = Path(render_latex.__file__).with_name("web").joinpath("notes.html").read_text()
+    names = re.search(r"const ops = \{(.*?)\};", page, re.S)[1]
+    assert set(re.findall(r"(?:'(.)'|(\w+)): (?:\(|a =>|Math)", names)) == {(o, "") if not o.isalnum() else ("", o) for o in explore.OPS}
+
+
+def test_slider_block_compiles_and_is_hidden_when_it_is_an_answer(tmp_path):
+    sec = {"title": "One", "sources": [], "blocks": [slider_block(), {**slider_block(), "origin": "answer", "title": "SECRETBLOCK"}], "notes": []}
+    doc = {"title": "Sliders", "sections": [sec], "images": {}, "units": [], "warnings": [], "coverage": {"total": 0, "unused": [], "partly": [], "unused_images": []}}
+    r = pipeline.build(doc, ("tex", "html"), tmp_path, tmp_path)
+    assert not r["warnings"] and (not tools.find("pdflatex") or "teacher.pdf" in r["files"])
+    page = lambda e: Path(r["folder"], f"notes-{e}.html").read_text()
+    assert "data-explore=" in page("student") and "SECRETBLOCK" in page("teacher") and "SECRETBLOCK" not in page("student")
+
+
+def test_student_page_does_not_hold_the_right_option():
+    b = {"type": "quiz", "origin": "added", "question": "Q", "options": ["one", "two"], "answer": "two", "explanation": ""}
+    doc = {"title": "T", "images": {}, "sections": [{"title": "S", "sources": [], "notes": [], "blocks": [b]}], "coverage": None}
+    render = lambda d, e: HtmlRenderer(d, MathBank(d), e, ".").render()
+    assert 'data-right="1"' in render(doc, "teacher") and "data-right=" not in render(gen.student_edition(doc), "student")
+
+
+def many_parts(tmp_path, n=5):
+    (tmp_path / "long.md").write_text("\n\n".join(f"# Topic {i}\n\n" + f"Alpha{i} beta gamma delta. " * 250 for i in range(n)))
+    return ex.extract(tmp_path / "long.md", "f1", tmp_path / "im")
+
+
+def test_parts_run_together_in_order_and_finished_ones_are_reused(tmp_path):
+    src, now, most, asked, broken = many_parts(tmp_path), [0], [0], [], [True]
+    inner, guard = fake_ai(), threading.Lock()
+
+    def call(provider, prompt, cancel, tick):
+        with guard:
+            now[0] += 1
+            most[0] = max(most[0], now[0])
+            asked.append(prompt)
+        time.sleep(.15)
+        now[0] -= 1
+        if broken[0] and "=== UNIT f1u4 " in prompt:
+            raise gen.GenerateError("limit reached")
+        return inner(provider, prompt, cancel, tick)
+    total, written = len(gen.make_chunks(src.units)), {}
+    assert total >= 4
+    with pytest.raises(gen.GenerateError, match="limit reached"):
+        gen.generate([src], "claude", call=call, written=written)
+    first, broken[0] = len(written), False
+    assert 1 <= first < total and 2 <= most[0] <= 3
+    asked.clear()
+    doc = gen.generate([src], "claude", call=call, written=written)
+    assert len(asked) == total - first and "Other parts cover: Topic" in asked[0]
+    order = [s["source_ids"][0] for s in doc["sections"] if s.get("source_ids")]
+    assert order == sorted(order) and len(order) == len(src.units)
+    asked.clear()
+    gen.generate([src], "claude", call=call, written=written)  # the same again means: write a new version
+    assert len(asked) == total
+    most[0] = 0
+    gen.generate([src], "the local model", call=call)
+    assert most[0] == 1
+
+
+def test_cancel_stops_every_part(tmp_path):
+    cancel = threading.Event()
+
+    def call(provider, prompt, halt, tick):
+        cancel.set()
+        assert halt.is_set()
+        raise gen.Cancelled()
+    with pytest.raises(gen.Cancelled):
+        gen.generate([many_parts(tmp_path)], "claude", cancel=cancel, call=call)
+
+
+def test_app_reports_ai_and_file_time_apart(monkeypatch):
+    from notesmaker import server
+    client = server.app.test_client()
+    client.set_cookie(server.COOKIE, server.KEY, domain="127.0.0.1")
+    job = {"state": "ready", "message": "", "fraction": 0, "result": None, "cancel": threading.Event(), "began": None, "built": None, "ended": None}
+    monkeypatch.setitem(server.jobs, "t1", job)
+    look = lambda: client.get("/api/job/t1", base_url="http://127.0.0.1").get_json()
+    assert look()["seconds"] == {"ai": 0, "files": 0}
+
+    def make(say):
+        time.sleep(.3)
+        say("Building the files", .9)
+        time.sleep(.1)
+        return {}
+    with server.app.app_context():
+        server.start(job, make)
+    assert look()["state"] == "running"
+    time.sleep(.7)
+    end = look()
+    assert end["state"] == "done" and .3 <= end["seconds"]["ai"] < .39 and .1 <= end["seconds"]["files"] < .2
+    assert look()["seconds"] == end["seconds"]  # the clock stops at the end

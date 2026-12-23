@@ -1,4 +1,5 @@
 """Ask the local claude or codex CLI to write notes in the shared format (schema below)."""
+import copy
 import itertools
 import json
 import math
@@ -7,23 +8,28 @@ import re
 import signal
 import subprocess
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import tools
 from .arithmetic import mistakes
+from .explore import checked
 
 CHUNK = 7000           # characters of source per AI call
 TIMEOUT = 15 * 60      # seconds per AI call
 # kind: (box label, what the box is for). Both renderers build their labels and colour guide from this.
 CALLOUTS = {
-    "intuition": ("In plain words", "the idea before any formula"),
-    "analogy": ("Picture this", "an everyday comparison"),
-    "definition": ("Definition", "what a term means"),
-    "caution": ("Common trap", "a mistake to avoid"),
-    "takeaway": ("Remember", "the one line to keep"),
-    "note": ("Note", "useful extra context"),
+    "intuition": ("The gist", "the idea before any formula"),
+    "analogy": ("Like in real life", "an everyday comparison"),
+    "definition": ("What it means", "the exact meaning of a term"),
+    "caution": ("Slip alert", "a mistake to avoid"),
+    "takeaway": ("Pocket this", "the one line to keep"),
+    "note": ("Side note", "useful extra context"),
 }
+WORKED, QUIZ, EXPLORE = "Solve it together", "Your turn", "Play with the numbers"
 
 
 class GenerateError(Exception):
@@ -60,6 +66,8 @@ BLOCKS = {
     "worked": _block("worked", title=_S, problem=_S, steps=_objects(text=_S, latex=_S), answer=_S, check=_S),
     "flow": _block("flow", title=_S, steps=_objects(label=_S, detail=_S)),
     "bars": _block("bars", title=_S, labels=_L, values={"type": "array", "items": {"type": "number"}}),
+    "explore": _block("explore", title=_S, latex=_S, expression=_S, result=_S,
+                      inputs=_objects(symbol=_S, name=_S, min={"type": "number"}, max={"type": "number"}, step={"type": "number"}, start={"type": "number"}), notice=_S),
     "glossary": _block("glossary", terms=_objects(name=_S, meaning=_S), symbols=_objects(name=_S, meaning=_S)),
 }
 SCHEMA = {
@@ -105,6 +113,10 @@ For each concept, in this order, using the blocks that help:
 - The title of a callout names its topic, such as "Choosing k". It never repeats the kind of box.
 - "flow": use for any pipeline, algorithm, architecture or cycle with 3 to 9 stages. "label" is the stage name, "detail" one short sentence.
 - "bars": use to compare 2 to 10 non-negative numbers from the source or a worked example. One number per label.
+- "explore": a formula with sliders, for a formula where changing an input teaches something. At most one per section, usually after its equation, origin "added".
+  "expression" is the same formula in plain Python arithmetic, using only the input symbols, numbers, + - * / ** and exp, log, log2, log10, sqrt, sin, cos, tanh, abs, min(a, b), max(a, b).
+  "inputs": 1 to 4, each with a short ASCII "symbol" as used in the expression, a "name" in words, and a realistic range that never divides by zero. Put the input that teaches most first.
+  "result" names the value with its unit. "notice" says in one or two sentences what to move and what to look for. Never use the values of a question in the source.
 - Write in simple English. One idea per sentence, usually under 20 words. Explain each technical term and acronym at first use.
 - Do not write "clearly", "obviously" or "it can be shown". Show it.
 
@@ -157,12 +169,12 @@ def make_chunks(units):
     return chunks
 
 
-def _prompt(chunk, n, total, title, previous):
+def _prompt(chunk, n=1, total=1, others=()):
     context = ""
     if total > 1:
         context = f"\nThis is part {n} of {total} of one document. "
-        if previous:
-            context += f'The notes so far are titled "{title}" with sections: {"; ".join(previous[-12:])}. Continue without repeating them.'
+        if others:  # the parts are written at the same time, so each one is told what the others hold
+            context += f'Other parts cover: {"; ".join(others)[:1500]}. Do not write about those: cover only the SOURCE below.'
     body = "\n\n".join(f"=== UNIT {u['id']} ({u['label']}) ===\n{text}" for u, text in chunk)
     return f"{PROMPT}{context}\n\nSOURCE BEGINS\n{body}\nSOURCE ENDS\n"
 
@@ -173,7 +185,7 @@ def rewrite_prompt(chunk, title, section, others, request):
         ask += f' The same source also has these finished sections, so do not cover their topics: {"; ".join(others)}.'
     if request.strip():
         ask += f"\nThe teacher's request, which comes before the DEPTH rules but not before the other RULES: {request.strip()[:1000]}"
-    return _prompt(chunk, 1, 1, "", []) + ask + "\n"
+    return _prompt(chunk) + ask + "\n"
 
 
 def command(provider, tmp, schema=SCHEMA):
@@ -301,7 +313,9 @@ def check_answer(raw, unit_ids, image_ids):
                         s["label"] = re.sub(r"^\s*(?:step\s*)?\d+\s*[.):]\s+", "", s["label"], flags=re.I) or s["label"]
                 if b["type"] == "bars":
                     b = _checked_bars(b)
-                if b["type"] != "image" or b["image_id"] in image_ids:
+                if b["type"] == "explore":
+                    b = checked(b)
+                if b and (b["type"] != "image" or b["image_id"] in image_ids):
                     blocks.append(b)
             sections.append({"title": _clean(sec["title"], _S).strip() or "Untitled",
                              "source_ids": [i for i in dict.fromkeys(sec["source_ids"]) if i in unit_ids], "blocks": blocks})
@@ -323,7 +337,7 @@ def kept(text, sections):
     return len(source & notes) / len(source) if len(source) >= 5 else 1.0
 
 
-GLOSSARY = "Key terms and symbols"  # title of the section that assemble() adds
+GLOSSARY, OLD_GLOSSARY = "Word and symbol bank", "Key terms and symbols"  # title of the section that assemble() adds, and its name up to 2.3
 THIN = 0.5    # below this, ask once more and report the part as partly used
 EMPTY = 0.2   # below this for a whole call, the answer is not usable notes
 
@@ -409,21 +423,61 @@ def _write(provider, prompt, chunk, ids, images, say, cancel=None, call=_call, w
     return new_title, new
 
 
-def generate(sources, provider, progress=lambda message, fraction: None, cancel=None, call=_call):
-    """Return the shared notes document used by both renderers."""
+TOGETHER = {"the local model": 1, "the web API": 2}  # parts written at the same time; free plans limit requests, one computer runs one model
+KEEP = 40  # finished parts to remember
+
+
+def _topic(text, label):
+    """What a unit is about, for the prompt of another part."""
+    head = re.search(r"^#+\s+(.+)", text, re.M)
+    return head[1].strip()[:80] if head else label
+
+
+def generate(sources, provider, progress=lambda message, fraction: None, cancel=None, call=_call, written=None):
+    """Return the shared notes document used by both renderers.
+    written: a dict that remembers finished parts, so that a run after a failure, or with one more file, asks only for the rest."""
     units = [u for s in sources for u in s.units]
     images = {i: im for s in sources for i, im in s.images.items()}
     ids = {u["id"] for u in units}
     chunks = make_chunks(units)
     if not chunks:
         raise GenerateError("There is no readable text to turn into notes.")
-    title, sections = "", []
-    for n, chunk in enumerate(chunks, 1):
-        new_title, new = _write(provider, _prompt(chunk, n, len(chunks), title, [s["title"] for s in sections]), chunk, ids, images,
-                                lambda sec, again: progress(f"Writing part {n} of {len(chunks)} with {provider}{again}: {sec} s", (n - 1) / len(chunks)), cancel, call)
-        title = title or new_title
-        sections += new
-    return assemble(title or "Notes", sections, units, images)
+    written, total = {} if written is None else written, len(chunks)
+    keys = [json.dumps([provider, getattr(call, "model", ""), [(u["id"], u["label"], text) for u, text in chunk]]) for chunk in chunks]
+    if all(k in written for k in keys):  # the same files again: the teacher wants a new version
+        for k in keys:
+            del written[k]
+    kept_parts, start, stop, done = sum(k in written for k in keys), time.monotonic(), threading.Event(), []
+    halt = SimpleNamespace(is_set=lambda: stop.is_set() or bool(cancel and cancel.is_set()))
+
+    def say(sec, again):
+        if total == 1:
+            return progress(f"Writing part 1 of 1 with {provider}{again}: {sec} s", 0)
+        reused = f", {kept_parts} reused from the last run" if kept_parts else ""
+        progress(f"Writing {total} parts with {provider}: {len(done)} finished{reused}, {int(time.monotonic() - start)} s", len(done) / total)
+
+    def part(n):
+        if keys[n] not in written:
+            if halt.is_set():
+                raise Cancelled()
+            others = [_topic(text, u["label"]) for i, chunk in enumerate(chunks) if i != n for u, text in chunk]
+            try:
+                written[keys[n]] = _write(provider, _prompt(chunks[n], n + 1, total, list(dict.fromkeys(others))), chunks[n], ids, images, say, halt, call)
+            except BaseException:
+                stop.set()  # no use in finishing the other parts
+                raise
+        done.append(n)
+        return copy.deepcopy(written[keys[n]])
+
+    with ThreadPoolExecutor(TOGETHER.get(provider, 3)) as pool:
+        runs = [pool.submit(part, n) for n in range(total)]
+    failed = [r.exception() for r in runs if r.exception()]
+    if failed:
+        raise next((e for e in failed if not isinstance(e, Cancelled)), failed[0])
+    for k in list(written)[:-KEEP]:
+        del written[k]
+    answers = [r.result() for r in runs]
+    return assemble(next((title for title, _ in answers if title), "Notes"), [s for _, sections in answers for s in sections], units, images)
 
 
 WRONG_SUM = " [unclear: this calculation does not add up, check it]"
@@ -503,11 +557,28 @@ def student_edition(doc):
     return {**doc, "sections": sections, "coverage": None}
 
 
+def right_option(quiz):
+    """Index of the right option, or None for an open question or an answer that fits no option."""
+    norm = lambda t: re.sub(r"^\(?[a-h][.)]\s+", "", " ".join(t.lower().split())).rstrip(".")
+    right = [i for i, o in enumerate(quiz["options"]) if norm(o) == norm(quiz["answer"])]
+    return right[0] if len(right) == 1 else None
+
+
+def new_page(b):
+    """A subheading that starts a new question or chapter, not a part such as (a)."""
+    return b["type"] == "subheading" and bool(re.match(r"(question|problem|exercise|chapter|unit|module|q)\.?\s*\d+\b(?!\s*\()", b["text"].strip(), re.I))
+
+
+def box_title(b):
+    """What follows the box label. The AI sometimes ends a title with the kind of box, which would say it twice."""
+    return re.sub(r"\s+(intuition|analogy|definition|pitfall|takeaway)$", "", b["title"].strip(), flags=re.I)
+
+
 def reading_guide(doc):
     """(kind, label, purpose) for each kind of box these notes really use."""
     blocks = [b for s in doc["sections"] for b in s["blocks"]]
     used = {b.get("kind") for b in blocks}
     guide = [(k, label, what) for k, (label, what) in CALLOUTS.items() if k in used]
     if any(b["type"] == "worked" for b in blocks):
-        guide.append(("worked", "Step by step", "a problem solved step by step"))
+        guide.append(("worked", WORKED, "a problem solved one step at a time"))
     return guide

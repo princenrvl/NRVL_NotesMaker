@@ -67,7 +67,10 @@ In LM Studio or `llama-server`, start the server on its usual port (1234 or 8080
 
 1. **Upload:** drop files or choose them. Several files make one set of notes. Unreadable files show the reason.
 2. **Options:** choose Both, LaTeX or HTML, and the AI provider. Open **Your branding** to add your college, course, name and logo. They are saved on this Mac and are not sent to the AI.
-3. **Generate:** progress shows the current part. Cancel stops the AI command at once.
+3. **Generate:** progress shows how many parts are finished. Cancel stops the AI at once.
+   - **Time taken** counts from Generate to the end, and separates the AI from making the files. It keeps your last five runs until you close the app, so you can compare models.
+   - A long file is sent in parts: up to three at the same time with Claude or Codex, two with a web API, one with a local model.
+   - If a run fails, or you add another file, generate again: finished parts are reused until you quit the app. If nothing changed since a finished run, you get a new version.
 4. **Preview:** switch between HTML, LaTeX and PDF, and between the teacher and student editions.
 5. **Edit** (optional): open the **Edit** tab.
    - Fix text, tables and formulas, or delete blocks and whole sections.
@@ -100,12 +103,24 @@ In LM Studio or `llama-server`, start the server on its usual port (1234 or 8080
 | File | What it is |
 |---|---|
 | `practice-student.html` | Flashcards, and a quiz that keeps score and names the topics to read again |
-| `revision-sheet-student` | One A4 page with formulas, key points, definitions, common traps and terms |
+| `revision-sheet-student` | One A4 page with formulas, key points, meanings, slip alerts and terms |
 | `flashcards-student.txt` | The same cards for [Anki](https://apps.ankiweb.net). In Anki, choose **File > Import** |
 
 The practice page and the Anki file include the answers to the quiz questions that the app wrote. They never use questions or solutions from your files. The score is not saved: it starts again when the page is reloaded.
 
-**In the notes:** each topic gets plain-words, analogy, definition, common-trap and takeaway boxes where they help, worked solutions with every step, flow and bar diagrams, quizzes, and a table of key terms and symbols.
+**In the notes:** each topic gets boxes where they help: The gist, Like in real life, What it means, Slip alert and Pocket this. There are also worked solutions with every step, flow and bar diagrams, quizzes, and a word and symbol bank.
+
+**In the HTML notes** you can also:
+- move sliders in a formula and watch its result and curve change
+- play a flowchart, or select a stage
+- open a solution one step at a time
+- answer multiple-choice questions and see if you were right (teacher edition and practice page)
+- sort a table, and point at a dotted word to see its meaning
+- type answers in the student edition. They stay in that browser on that device, and nothing is sent anywhere. Not every browser keeps them for a file opened from disk.
+
+Search and print show everything. In the PDF, a slider formula becomes a small table of values.
+
+**In the PDF,** every section starts on a new page. A table or box that is too long for one page is closed on each page.
 
 **Question papers:** the teacher edition teaches the concept and solves every question. The student edition keeps the questions and leaves space for answers. The solutions are written by the AI, not an official answer key. If the AI does not mark a solution clearly, the student edition hides everything except the question, and a warning names the question.
 
@@ -156,7 +171,7 @@ For a local model, use `--provider local`, and `--model NAME` if you have severa
 - **LaTeX:** Chinese, Japanese, Arabic, Indian scripts and emoji cannot be printed with pdfLaTeX here. The LaTeX shows a character code. The HTML is not affected.
 - **AI mistakes:** the source references and "Added" labels are written by the AI. Check important facts before class.
 - **Codex:** it runs read-only, but it can still read files on this Mac. Use Claude for files you do not trust; it runs with no tools.
-- **Time:** in testing, one AI call took 15 to 50 seconds on most runs, and nearly 5 minutes once. A long file needs several calls. A call stops after 15 minutes, or after 60 minutes with a local model or web API.
+- **Time:** in testing, one AI call took 15 to 50 seconds on most runs, and nearly 5 minutes once. A long file needs several calls, and a few run at the same time. A call stops after 15 minutes, or after 60 minutes with a local model or web API.
 - **Smaller models:** they make more mistakes and may leave content out. The app rejects near-empty notes and flags wrong arithmetic, but it cannot find a wrong explanation.
 - **Sandboxed sessions:** the skill starts another AI command, so Claude Code or Codex may ask to run it outside the sandbox.
 

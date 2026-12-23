@@ -35,6 +35,7 @@ fieldset label{display:inline-flex;gap:.4rem;align-items:center;margin-right:1re
 #more{margin-bottom:1rem}#more #find{margin:.75rem 0}
 .notice{background:var(--tint);border-radius:6px;padding:.6rem .8rem;margin:0 0 1rem}
 .row{display:flex;flex-wrap:wrap;gap:.5rem}
+#clock{margin:0 0 1rem;padding:.75rem 1rem;border:1px solid var(--line);border-radius:8px}#clock h3{font-size:1rem;margin:0}#clock p{margin:0;font-variant-numeric:tabular-nums}#clock ul{margin:.5rem 0 0;padding:0;list-style:none}#clock ul:empty,#clock li:only-child{display:none}
 progress{width:100%;height:.75rem;accent-color:var(--accent);margin-top:1rem}
 .error{border:1px solid var(--alert);color:var(--alert);border-radius:6px;padding:.6rem .8rem;margin:1rem 0 0;white-space:pre-wrap}
 .bar{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between;margin-bottom:1rem}
@@ -81,6 +82,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <label class="field">API key<input id="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="keyhelp"></label>
 <p class="small" id="keyhelp"><span id="getkey"></span> The key stays in this page until you close or reload it. The app never saves it.</p></div>
 <button id="find">Find models</button><label class="field" id="f-model" hidden>Model<select id="model"></select></label><p class="small" id="found" role="status"></p></div>
+<div id="clock"><h3>Time taken</h3><p id="t-now">Starts when you select Generate notes.</p><ul class="small" id="t-old"></ul></div>
 <details id="brand" style="margin:0 0 1rem"><summary>Your branding (optional)</summary>
 <label class="field" style="margin-top:.75rem">College or school<input id="b-college" maxlength="120"></label>
 <label class="field">Course<input id="b-course" maxlength="120" placeholder="DS101 Machine Learning"></label>
@@ -216,13 +218,21 @@ const noAI = () => tools[radio('provider')] === false || (!$('more').hidden && !
 const panels = {sync: () => [editor, ...Object.values(makers)].forEach(p => p && p.sync()), say: m => [editor, ...Object.values(makers)].forEach(p => p && p.say(m))};
 const setDirty = on => { dirty = on; $('unsaved').hidden = !on; panels.sync(); };
 $('go').onclick = () => { if (!dirty || confirm('You have unsaved changes in the Edit tab. Make new notes and lose them?')) run('/api/generate/' + job, {output: radio('output'), ...ai()}, job); };
+const span = s => { s = Math.round(s); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
+const who = b => (b.model ? `${b.model} (${b.provider === 'local' ? 'local' : 'web API'})` : {claude: 'Claude', codex: 'Codex'}[b.provider]);
+function clock(j, body) {  // the AI time includes waiting for its server, which is the part a model or API decides
+  const {ai, files} = j.seconds, line = `${span(ai + files)} in total: AI ${span(ai)}, files ${span(files)}`;
+  if (j.state === 'running') $('t-now').textContent = files ? `${span(ai + files)}, making the files` : `${span(ai)}, waiting for ${who(body)}`;
+  else { const end = {done: '', error: ' Stopped by an error.', cancelled: ' Cancelled.'}[j.state]; $('t-now').textContent = `${line}.${end}`;
+    if (j.state === 'done') { $('t-old').prepend(el('li', `${who(body)}: ${line}`)); while ($('t-old').children.length > 5) $('t-old').lastChild.remove(); } }
+}
 async function run(url, body, id) {
   busy = true; working = id; sync(); fail(); step(3); $('prog').hidden = false; $('prog').value = 0; $('msg').textContent = 'Starting'; panels.sync();
   try {
     await saving;
     await api(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     for (;;) {
-      const j = await api('/api/job/' + id); $('msg').textContent = j.message; $('prog').value = j.fraction; panels.say(j.message);
+      const j = await api('/api/job/' + id); $('msg').textContent = j.message; $('prog').value = j.fraction; panels.say(j.message); if (body.provider) clock(j, body);
       if (j.state === 'running') { await new Promise(r => setTimeout(r, 700)); continue; }
       busy = false; sync(); $('prog').hidden = true;
       if (j.state === 'done') { result = {...j.result, job: id}; editor = null; if (!url.startsWith('/api/make/')) makers = {}; setDirty(false); done(); if (url.startsWith('/api/make/')) makers[tab]?.node.querySelector('h2')?.scrollIntoView(); }
@@ -280,10 +290,10 @@ function buttons(ed) {
   const aids = [['practice.html', 'Practice page'], ['sheet.pdf', 'Revision sheet .pdf'], ['sheet.html', 'Revision sheet .html'], ['sheet.tex', 'Revision sheet .tex'], ['cards.txt', 'Flashcards for Anki']].filter(([f]) => result.files[f]);
   $('aids').hidden = !aids.length; $('aidrow').replaceChildren(...aids.map(([f, t]) => a(f, t)));
 }
-const KIND = {paragraph: 'Text', subheading: 'Subheading', list: 'List', code: 'Code', table: 'Table', equation: 'Formula', image: 'Image', quiz: 'Quiz question', worked: 'Step by step', flow: 'Flow diagram', bars: 'Bar chart',
-  intuition: 'In plain words', analogy: 'Picture this', definition: 'Definition', caution: 'Common trap', takeaway: 'Remember', note: 'Note'};
+const KIND = {paragraph: 'Text', subheading: 'Subheading', list: 'List', code: 'Code', table: 'Table', equation: 'Formula', image: 'Image', quiz: 'Quiz question', worked: 'Solve it together', explore: 'Formula with sliders', flow: 'Flow diagram', bars: 'Bar chart',
+  intuition: 'The gist', analogy: 'Like in real life', definition: 'What it means', caution: 'Slip alert', takeaway: 'Pocket this', note: 'Side note'};
 const FIELD = {text: 'Text', title: 'Title', latex: 'Formula (LaTeX)', items: 'Items, one per line', options: 'Options, one per line (none for an open question)', question: 'Question', answer: 'Answer', explanation: 'Explanation',
-  problem: 'Problem', check: 'Check', caption: 'Caption', language: 'Language', labels: 'Labels, one per line', values: 'Values, one per line', label: 'Name', detail: 'Detail', name: 'Name', meaning: 'Meaning'};
+  problem: 'Problem', check: 'Check', result: 'Name of the result', notice: 'What to look for', caption: 'Caption', language: 'Language', labels: 'Labels, one per line', values: 'Values, one per line', label: 'Name', detail: 'Detail', name: 'Name', meaning: 'Meaning'};
 async function makeEditor() {
   const id = result.job, doc = await api('/api/notes/' + id), node = el('div', null, 'edit'), locks = [];
   const touch = () => { if (!dirty) setDirty(true); status.textContent = 'Unsaved changes.'; };
@@ -301,7 +311,7 @@ async function makeEditor() {
     wrap.append(table); return wrap;
   };
   const fields = (o, into) => { for (const [k, v] of Object.entries(o)) {
-    if (['type', 'kind', 'origin', 'image_id', 'ordered', 'header', 'rows'].includes(k)) continue;
+    if (['type', 'kind', 'origin', 'image_id', 'ordered', 'header', 'rows', 'expression', 'inputs'].includes(k)) continue;
     if (typeof v === 'string') into.append(area(FIELD[k] || k, v, t => { o[k] = t; }, k === 'latex' || (o.type === 'code' && k === 'text')));
     else if (v.length && typeof v[0] === 'object') v.forEach((x, n) => { const f = el('fieldset'); f.append(el('legend', `Step ${n + 1}`)); fields(x, f); f.append(button('Delete step', () => { v.splice(v.indexOf(x), 1); f.remove(); touch(); })); into.append(f); });
     else into.append(area(FIELD[k] || k, v.map(x => String(x).replace(/\s*\n\s*/g, ' ')).join('\n'), t => { o[k] = k === 'values' ? lines(t).map(x => x === '' || isNaN(x) ? null : +x) : lines(t); }));

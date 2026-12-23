@@ -31,6 +31,30 @@ def parse(text):
     return out
 
 
+def pieces(text):
+    """Split into ("p", text), ("ul", items) and (first number, items). Inside a box, the AI can only write a list as plain lines."""
+    out, last = [], 0
+    for line in text.strip().split("\n"):
+        m = re.match(r"\s*(?:[-*•]|(\d+)[.)])\s+(\S.*)", line)
+        kind = "p" if not m else "ol" if m[1] else "ul"
+        if kind == "ol":
+            if int(m[1]) in (1, last + 1):  # it may go on after a few bullets
+                last = int(m[1])
+            else:
+                kind = "p"  # does not count 1, 2, 3
+        if not line.strip():
+            out.append(("gap", []))
+        elif out and out[-1][0] == kind:
+            out[-1][1].append((line, m and m[2]))
+        elif kind != "p" and len(out) > 1 and out[-1][0] == "gap" and out[-2][0] == kind:  # blank lines between items
+            out.pop()
+            out[-1][1].append((line, m[2]))
+        else:
+            out.append((kind, [(line, m and m[2])]))
+    # One marked line alone is a sentence, such as "2020. A good year".
+    return [("p", "\n".join(a for a, _ in v)) if k == "p" or len(v) < 2 else (int(re.match(r"\s*(\d+)", v[0][0])[1]) if k == "ol" else k, [b for _, b in v]) for k, v in out if v]
+
+
 # Commands that both pdfLaTeX (amsmath, amssymb) and Pandoc understand. Anything else is shown as marked source text.
 _COMMANDS = set("""
 alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi pi varpi rho varrho sigma

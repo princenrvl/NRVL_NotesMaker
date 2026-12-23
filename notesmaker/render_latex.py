@@ -3,8 +3,9 @@ import re
 import unicodedata
 
 from .brand import LOGO
-from .generate import reading_guide, CALLOUTS
-from .inline import parse
+from .explore import points
+from .generate import CALLOUTS, EXPLORE, QUIZ, WORKED, box_title, new_page, reading_guide
+from .inline import parse, pieces
 
 _MATH = dict(zip("αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΥΦΨΩ", (
     "alpha beta gamma delta varepsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon varphi chi psi omega "
@@ -61,7 +62,7 @@ def _char(c, table, lost):
     if c.isascii():
         return c if c.isprintable() or c == "\n" else " "
     if c in _MATH:
-        return rf"\ensuremath{{\{_MATH[c]}}}"
+        return rf"\ensuremath{{\{_MATH[c]}}}" + (r"\allowbreak{}" if c in "→←↔⇒⇐⇔⟶" else "")  # a chain of arrows must be able to wrap
     if c in _MATH_RAW:
         return rf"\ensuremath{{{_MATH_RAW[c]}}}"
     if c in _SUP:
@@ -102,8 +103,9 @@ PREAMBLE = r"""% Made with NRVL_NotesMaker. Compile with pdfLaTeX (twice, so the
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{adjustbox}
-\usepackage{xcolor}
+\usepackage[table]{xcolor}
 \usepackage{booktabs,longtable,array}
+\usepackage{enumitem}
 \usepackage{fvextra}
 \usepackage[breakable,skins]{tcolorbox}
 \usepackage[nobottomtitles*]{titlesec}
@@ -112,38 +114,59 @@ PREAMBLE = r"""% Made with NRVL_NotesMaker. Compile with pdfLaTeX (twice, so the
 \usepackage[hidelinks]{hyperref}
 
 \definecolor{accent}{HTML}{0F766E}
+\definecolor{mid}{HTML}{3B4BA0}
+\definecolor{dusk}{HTML}{8A2A6B}
 \definecolor{quiet}{HTML}{525B66}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{6pt plus 2pt}
 \setlength{\emergencystretch}{3em}
+\setlist{topsep=3pt,itemsep=3pt,parsep=0pt}
 
 \DefineVerbatimEnvironment{codelisting}{Verbatim}{breaklines,breakanywhere,fontsize=\small,frame=lines,framesep=6pt,
   rulecolor=\color{quiet},commandchars=\\\{\}}
-% One colour per kind of box.
-\definecolor{intuition}{HTML}{1D5FA8}
-\definecolor{analogy}{HTML}{8A5600}
-\definecolor{definition}{HTML}{0F766E}
-\definecolor{caution}{HTML}{A3261B}
-\definecolor{takeaway}{HTML}{6B3FA0}
-\definecolor{note}{HTML}{525B66}
-\definecolor{worked}{HTML}{2F6B3A}
-\newtcolorbox{callout}[2]{enhanced,breakable,colback=#1!4,colframe=#1,boxrule=0.6pt,arc=3pt,
-  coltitle=white,fonttitle=\bfseries\sffamily\small,title={#2},before skip=10pt,after skip=10pt}
-\newtcolorbox{banner}{enhanced,colback=accent,colframe=accent,arc=4pt,boxsep=8pt,coltext=white,after skip=16pt}
-\newtcolorbox{flowstep}{enhanced,colback=accent!5,colframe=accent,boxrule=0.6pt,arc=3pt,width=0.82\linewidth,
+% Two colours per kind of box: its title bar fades from the first to the second.
+\definecolor{intuition}{HTML}{0F766E}\definecolor{intuition2}{HTML}{0E5A8A}
+\definecolor{analogy}{HTML}{3F6212}\definecolor{analogy2}{HTML}{0F6B5C}
+\definecolor{definition}{HTML}{5B21B6}\definecolor{definition2}{HTML}{3730A3}
+\definecolor{caution}{HTML}{9A3412}\definecolor{caution2}{HTML}{B4232A}
+\definecolor{takeaway}{HTML}{7A1F5C}\definecolor{takeaway2}{HTML}{B0305A}
+\definecolor{note}{HTML}{475569}\definecolor{note2}{HTML}{334155}
+\definecolor{worked}{HTML}{1E3A5F}\definecolor{worked2}{HTML}{1D5FBF}
+% A box that must continue on the next page is closed on both pages.
+\tcbset{closed/.style={enhanced,breakable,skin first=enhanced,skin middle=enhanced,skin last=enhanced,before skip=10pt,after skip=10pt}}
+\newtcolorbox{callout}[3][]{closed,colback=#2!4,colframe=#2,boxrule=0.6pt,arc=5pt,coltitle=white,fonttitle=\bfseries\sffamily\small,
+  toptitle=1.5pt,bottomtitle=1.5pt,title style={left color=#2,right color=#22},title={#3},#1}
+\newtcolorbox{banner}{enhanced,colback=accent,frame hidden,arc=8pt,boxsep=10pt,coltext=white,after skip=16pt,
+  interior style={left color=accent,right color=dusk,middle color=mid},
+  underlay={\begin{tcbclipinterior}\foreach \r in {1,...,7}\draw[white,opacity=0.2,line width=0.8pt] (interior.south east) circle (0.75*\r cm);\end{tcbclipinterior}}}
+\newtcolorbox{flowstep}{enhanced,colback=accent!5,colframe=accent,boxrule=0.6pt,arc=5pt,width=0.82\linewidth,
   center,boxsep=2pt,before skip=2pt,after skip=2pt}
+\newtcbox{\numbertile}{on line,enhanced,frame hidden,arc=4pt,boxsep=1pt,left=5pt,right=5pt,top=3pt,bottom=3pt,coltext=white,
+  interior style={left color=accent,right color=mid}}
+\newcommand{\fade}{\tikz\shade[left color=accent,right color=dusk,middle color=mid] (0,0) rectangle (\linewidth,1.6pt);}
+% Table: caption, columns, heading row, rows. Kept on one page unless it is long. A long one is closed on each page and repeats its heading.
+\newsavebox{\tablebox}
+\newcommand{\tablerule}{\specialrule{1pt}{0pt}{0pt}}
+\newcommand{\notetable}[4]{\arrayrulecolor{accent}%
+  \sbox{\tablebox}{\begin{tabular}{#2}\tablerule #3#4\tablerule\end{tabular}}%
+  \ifdim\dimexpr\ht\tablebox+\dp\tablebox\relax<0.6\textheight
+    {\centering#1\usebox{\tablebox}\par}%
+  \else
+    \Needspace{9\baselineskip}{\centering#1}%
+    \begin{longtable}{#2}\tablerule #3\endhead\tablerule\endfoot #4\end{longtable}%
+  \fi}
 \newcommand{\flowarrow}{{\centering\textcolor{accent}{\(\downarrow\)}\par}}
 \newcommand{\step}[1]{\textcolor{worked}{\textbf{\textsf{Step #1.}}} }
 \newcommand{\blanklines}{\rule{0pt}{22pt}\hrulefill\par\rule{0pt}{22pt}\hrulefill\par\rule{0pt}{22pt}\hrulefill\par
   \rule{0pt}{22pt}\hrulefill\par\rule{0pt}{22pt}\hrulefill\par}
-\titleformat{\section}{\Large\bfseries\sffamily\color{accent}}{\thesection}{0.7em}{}[{\color{accent}\titlerule}]
+\titleformat{\section}{\Large\bfseries\sffamily\color{accent}}{\numbertile{\thesection}}{0.6em}{}[{\vspace{-9pt}\fade}]
 \titleformat{\subsection}{\large\bfseries\sffamily}{\thesubsection}{0.7em}{}
 \setlength{\headheight}{15pt}
 \pagestyle{fancy}
 \fancyhf{}
 \fancyfoot[C]{\thepage}
-\newtcolorbox{selfcheck}[1]{enhanced,breakable,colback=white,colframe=quiet,boxrule=0.5pt,arc=2pt,
-  colbacktitle=quiet!12,coltitle=black,fonttitle=\bfseries,title={#1},before skip=10pt,after skip=10pt}
+\newtcolorbox{selfcheck}[2][]{closed,colback=white,colframe=mid,boxrule=0.6pt,arc=5pt,
+  title style={left color=mid!16,right color=dusk!16},coltitle=black,fonttitle=\bfseries\sffamily\small,title={#2},#1}
 \newcommand{\added}{\textnormal{\footnotesize\fcolorbox{accent}{white}{\textcolor{accent}{Added}}}}
 \newcommand{\unclear}[1]{\textcolor{red!65!black}{\textbf{#1}}}
 \newcommand{\sourceline}[1]{{\small\textcolor{quiet}{Source: #1}\par}}
@@ -184,7 +207,15 @@ class LatexRenderer:
         return "".join(out)
 
     def text(self, value):
-        return "\n\n".join(self.inline(p) for p in re.split(r"\n\s*\n", value.strip()))
+        return "\n\n".join(self.inline(v) if kind == "p" else self.items("itemize" if kind == "ul" else "enumerate", v, "" if kind in ("ul", 1) else f"[start={kind}]") for kind, v in pieces(value))
+
+    def items(self, env, items, option=""):
+        return f"\\begin{{{env}}}{option}\n" + "\n".join(r"\item {}" + self.inline(i) for i in items) + f"\n\\end{{{env}}}"
+
+    @staticmethod
+    def whole(*texts, extra=0):
+        """Option that keeps a box on one page. Only for a box that is surely shorter than a page: a longer one would run off it."""
+        return "[unbreakable]" if extra + sum(len(line) / 75 + 1 for t in texts for line in t.split("\n")) < 26 else ""
 
     def block(self, b):
         t = b["type"]
@@ -196,35 +227,40 @@ class LatexRenderer:
         if t == "flow":
             steps = [f"\\begin{{flowstep}}\n\\textbf{{{i}. {self.inline(s['label'])}}}" + (r"\\ " + self.inline(s["detail"]) if s["detail"].strip() else "")
                      + "\n\\end{flowstep}" for i, s in enumerate(b["steps"], 1)]
-            return f"\\Needspace{{9\\baselineskip}}\n{{\\centering\\textbf{{{self.inline(b['title'])}}} {tag}\\par}}\n" + "\n\\flowarrow\n".join(steps)
+            body = f"{{\\centering\\textbf{{{self.inline(b['title'])}}} {tag}\\par}}\n" + "\n\\flowarrow\n".join(steps)
+            short = self.whole(*(s["label"] + s["detail"] for s in b["steps"]), extra=len(steps))
+            return f"\\begin{{minipage}}{{\\linewidth}}\n{body}\n\\end{{minipage}}" if short else "\\Needspace{9\\baselineskip}\n" + body
         if t == "bars":
             top = max(b["values"])
             rows = "\n".join(rf"{{}}{self.inline(n)} & \textcolor{{accent}}{{\rule{{{0.45 * v / top:.3f}\linewidth}}{{9pt}}}} {v:g} \\" for n, v in zip(b["labels"], b["values"]))
-            return (f"{{\\centering\\textbf{{{self.inline(b['title'])}}} {tag}\\par}}\n"
-                    f"\\begin{{longtable}}{{>{{\\raggedleft\\arraybackslash}}p{{0.3\\linewidth}}p{{0.6\\linewidth}}}}\n{rows}\n\\end{{longtable}}")
+            return (f"{{\\centering\\textbf{{{self.inline(b['title'])}}} {tag}\\par\\nobreak\n"
+                    f"\\begin{{tabular}}{{>{{\\raggedleft\\arraybackslash}}p{{0.3\\linewidth}}p{{0.6\\linewidth}}}}\n{rows}\n\\end{{tabular}}\\par}}")
         if t == "paragraph":
             return tag + self.text(b["text"])
         if t == "subheading":
-            return rf"\subsection{{{self.inline(b['text'])}}}"
+            return (r"\clearpage" if new_page(b) else "") + rf"\subsection{{{self.inline(b['text'])}}}"
         if t == "list":
             if not b["items"]:
                 return ""
-            env = "enumerate" if b["ordered"] else "itemize"
-            items = "\n".join(r"\item {}" + self.inline(i) for i in b["items"])
-            return (tag + "\n" if tag else "") + f"\\begin{{{env}}}\n{items}\n\\end{{{env}}}"
+            return (tag + "\n" if tag else "") + self.items("enumerate" if b["ordered"] else "itemize", b["items"])
         if t == "code":
             label = " ".join(filter(None, [tag, rf"{{\small\textcolor{{quiet}}{{{escape(b['language'])}}}}}" if b["language"] else ""]))
             return (label + "\n" if label else "") + "\\begin{codelisting}\n" + escape_code(b["text"].strip("\n"), self.lost) + "\n\\end{codelisting}"
         if t == "table":
             return self.table(b, tag)
+        if t == "explore":  # paper has no sliders: show what the first one does
+            rest = ", ".join(f"{i['name']} = {i['start']:g}" for i in b["inputs"][1:])
+            values = {"header": [b["inputs"][0]["name"], b["result"]], "rows": [[f"{x:g}", f"{y:.4g}"] for x, y in points(b)], "caption": f"With {rest}" if rest else ""}
+            return (f"\\begin{{selfcheck}}[unbreakable]{{{EXPLORE}: {self.inline(b['title'])} {tag}}}\n" + (self.display(b["latex"]) if b["latex"].strip() else "")
+                    + f"\n\n{self.table(values, '')}\n\n\\medskip {self.text(b['notice'])}\n\\end{{selfcheck}}")
         if t == "equation":
             return tag + self.display(b["latex"])
         if t == "image":
             im = self.doc["images"][b["image_id"]]
             return rf"\noteimage{{images/{im['file']}}}{{{tag}{self.inline(b['caption'] or im['alt'])}}}"
         if t == "callout":
-            title = CALLOUTS[b["kind"]][0] + (": " + self.inline(b["title"]) if b["title"].strip() else "")
-            return f"\\begin{{callout}}{{{b['kind']}}}{{{title} {tag}}}\n{self.text(b['text'])}\n\\end{{callout}}"
+            title = CALLOUTS[b["kind"]][0] + (": " + self.inline(box_title(b)) if box_title(b) else "")
+            return f"\\begin{{callout}}{self.whole(b['text'])}{{{b['kind']}}}{{{title} {tag}}}\n{self.text(b['text'])}\n\\end{{callout}}"
         return self.quiz(b, tag)
 
     def display(self, tex):
@@ -240,7 +276,8 @@ class LatexRenderer:
         body.append(r"\textbf{Answer:} " + self.text(b["answer"]))
         if b["check"].strip():
             body.append(r"\textbf{Check:} " + self.text(b["check"]))
-        return f"\\begin{{callout}}{{worked}}{{Step by step: {self.inline(b['title'])} {tag}}}\n" + "\n\n".join(body) + "\n\\end{callout}"
+        short = self.whole(b["problem"], b["answer"], b["check"], *(s["text"] for s in b["steps"]), extra=3 * sum(bool(s["latex"].strip()) for s in b["steps"]))
+        return f"\\begin{{callout}}{short}{{worked}}{{{WORKED}: {self.inline(box_title(b))} {tag}}}\n" + "\n\n".join(body) + "\n\\end{callout}"
 
     def quiz(self, b, tag):
         body = self.text(b["question"])
@@ -252,7 +289,7 @@ class LatexRenderer:
             body += "\n\n\\textbf{Answer:} " + self.inline(b["answer"])
             if b["explanation"].strip():
                 body += "\n\n" + self.text(b["explanation"])
-        return f"\\begin{{selfcheck}}{{Check yourself {tag}}}\n{body}\n\\end{{selfcheck}}"
+        return f"\\begin{{selfcheck}}{self.whole(b['question'], b['answer'] or '', b['explanation'] or '', *b['options'], extra=4)}{{{QUIZ} {tag}}}\n{body}\n\\end{{selfcheck}}"
 
     def table(self, b, tag):
         # The leading {} in each row stops a cell such as "[0, 1]" being read as an option of the line break.
@@ -272,12 +309,11 @@ class LatexRenderer:
             widths = [w / max(sum(widths), 1) for w in widths]
         spec = "".join(rf">{{\raggedright\arraybackslash}}p{{\dimexpr {w:.3f}\linewidth-2\tabcolsep\relax}}" for w in widths)
         line = lambda r, f="%s": "{}" + " & ".join(f % self.inline(c) for c in r) + r" \\"
-        head = ""
-        if b["header"]:
-            head = line(rows.pop(0), "\\textbf{%s}") + "\n\\midrule\n\\endhead\n"
-        cap = "\n\\Needspace{7\\baselineskip}" + f"\n{{\\centering\\small {tag}{self.inline(b['caption'])}\\par}}\n" if b["caption"].strip() or tag else ""
+        head = r"\rowcolor{accent}" + line(rows.pop(0), r"\textcolor{white}{\textbf{%s}}") + "\n" if b["header"] else ""
+        body = "\n".join((r"\rowcolor{accent!6}" if i % 2 else "") + line(r) for i, r in enumerate(rows)) + "\n"
+        cap = rf"{{\small {tag}{self.inline(b['caption'])}\par}}\nobreak\smallskip\nobreak" if b["caption"].strip() or tag else ""
         size = r"\scriptsize" if n > 8 else r"\footnotesize" if n > 5 else r"\normalsize"
-        return cap + f"{{{size}\\renewcommand{{\\arraystretch}}{{1.25}}\n\\begin{{longtable}}{{{spec}}}\n\\toprule\n{head}" + "\n".join(map(line, rows)) + "\n\\bottomrule\n\\end{longtable}}"
+        return f"{{{size}\\renewcommand{{\\arraystretch}}{{1.25}}\n\\notetable{{{cap}}}{{{spec}}}{{%\n{head}}}{{%\n{body}}}}}"
 
     def brand(self, logo=True):
         b = self.doc.get("brand") or {}
@@ -296,11 +332,11 @@ class LatexRenderer:
                rf"\begin{{banner}}\sffamily{{\small STUDY NOTES}}\par\smallskip{{\Huge\bfseries\raggedright {title}\par}}\medskip {edition}\end{{banner}}"]
         guide = reading_guide(self.doc)
         if guide:
-            out.append(r"\textbf{How to read these notes.} " + "; ".join(rf"\textcolor{{{k}}}{{\textbf{{{label}}}}} is {what}" for k, label, what in guide)
+            out.append(r"\textbf{Colour key.} " + "; ".join(rf"\textcolor{{{k}}}{{\textbf{{{label}}}}} is {what}" for k, label, what in guide)
                        + r". \added{} marks anything that is not in the source.")
         out += [r"\tableofcontents", r"\medskip"]
         for s in self.doc["sections"]:
-            out.append(rf"\section{{{self.inline(s['title'])}}}")
+            out.append(rf"\clearpage\section{{{self.inline(s['title'])}}}")
             if s["sources"]:
                 out.append(rf"\sourceline{{{escape('; '.join(s['sources']), self.lost)}}}")
             out += [self.block(b) for b in s["blocks"]]

@@ -205,4 +205,5 @@ def writer(service, model, key=""):
                 tries.pop(0)
             else:
                 raise GenerateError(message)
+    call.model = f"{base} {model}"
     return call

@@ -7,9 +7,10 @@
 <title>%%TITLE_TEXT%%</title>
 <style>
 :root{color-scheme:light;--bg:#fff;--soft:#f3f6f6;--ink:#1c2326;--quiet:#525b66;--line:#d3dadb;--accent:#0f766e;--tint:#e8f3f1;--alert:#a3261b;--on:#fff;
---intuition:#1d5fa8;--analogy:#8a5600;--takeaway:#6b3fa0;--worked:#2f6b3a;
+--intuition:#0f766e;--analogy:#3f6212;--definition:#5b21b6;--caution:#9a3412;--takeaway:#7a1f5c;--worked:#1e3a5f;
+--intuition-a:#0f766e;--intuition-b:#0e5a8a;--analogy-a:#3f6212;--analogy-b:#0f6b5c;--definition-a:#5b21b6;--definition-b:#3730a3;--caution-a:#9a3412;--caution-b:#b4232a;--takeaway-a:#7a1f5c;--takeaway-b:#b0305a;--note-a:#475569;--note-b:#334155;--worked-a:#1e3a5f;--worked-b:#1d5fbf;--fade:linear-gradient(100deg,#0f766e,#3b4ba0 55%,#8a2a6b);
 --body:Charter,"Iowan Old Style","Source Serif 4",Georgia,serif;--ui:"Avenir Next","Segoe UI",system-ui,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-[data-theme=dark]{color-scheme:dark;--bg:#15191b;--soft:#1f2527;--ink:#e6eaea;--quiet:#a9b3b6;--line:#3a4447;--accent:#5fc9bd;--tint:#1c312f;--alert:#ff9d92;--on:#10201e;--intuition:#8dbcf5;--analogy:#e9b663;--takeaway:#c9a6f2;--worked:#8fd19b}
+[data-theme=dark]{color-scheme:dark;--bg:#15191b;--soft:#1f2527;--ink:#e6eaea;--quiet:#a9b3b6;--line:#3a4447;--accent:#5fc9bd;--tint:#1c312f;--alert:#ff9d92;--on:#10201e;--intuition:#5fc9bd;--analogy:#b5d67a;--definition:#c4b0fa;--caution:#ffb08a;--takeaway:#f3a6cf;--worked:#9cc4ff}
 *{box-sizing:border-box}
 html{scroll-padding-top:4.5rem}
 body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.6 var(--body);overflow-wrap:break-word}
@@ -21,7 +22,7 @@ p{margin:0 0 1rem}
 a{color:var(--accent)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:3px}
 .skip{position:absolute;left:-999px;background:var(--bg);padding:.5rem 1rem;z-index:9}.skip:focus{left:.5rem;top:.5rem}
-#bar{position:fixed;inset:0 auto auto 0;height:4px;width:0;background:var(--accent);z-index:8}
+#bar{position:fixed;inset:0 auto auto 0;height:4px;width:0;background:var(--fade);z-index:8}
 .page{display:grid;grid-template-columns:18rem minmax(0,46rem);gap:3rem;max-width:70rem;margin:0 auto;padding:0 1.5rem}
 nav{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:2rem 0;font-size:1rem}
 nav summary{font-weight:600;cursor:pointer;padding:.5rem 0}
@@ -34,19 +35,22 @@ main{padding:2rem 0 6rem;min-width:0}
 button{font-size:1rem;padding:.55rem .85rem;border:1px solid var(--quiet);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
 button:hover{background:var(--soft)}
 .status{flex-basis:100%;min-height:1.6em;color:var(--quiet);font-size:1rem}
-section{border-top:1px solid var(--line);padding:1.5rem 0}
+section{border-top:3px solid;border-image:var(--fade) 1;padding:1.5rem 0}
 section>details>summary{cursor:pointer;margin-bottom:.75rem}
 footer{border-top:1px solid var(--line);padding-top:1.5rem;color:var(--quiet);font-family:var(--ui);font-size:1rem}
 .source{color:var(--quiet);font-size:1rem}
 .added{display:inline-block;font-size:.8rem;font-weight:600;line-height:1.4;padding:0 .4rem;border:1px solid var(--accent);border-radius:4px;color:var(--accent);background:var(--bg)}
 .unclear{color:var(--alert);font-weight:600}
 .callout,.quiz,.speaker{margin:1.5rem 0;padding:1rem 1.25rem;border-radius:8px;border:1px solid var(--line)}
-header{background:var(--accent);color:var(--on);border-radius:10px;padding:1.5rem;margin-bottom:1.5rem;font-family:var(--ui)}header p{margin:0}
+header{background:radial-gradient(circle at 100% 100%,transparent 0 3rem,#fff3 3rem 3.1rem,transparent 3.1rem 6rem,#fff3 6rem 6.1rem,transparent 6.1rem 9rem,#fff3 9rem 9.1rem,transparent 9.1rem 12rem,#fff3 12rem 12.1rem,transparent 12.1rem),var(--fade);color:#fff;border-radius:16px;padding:2rem 1.5rem;margin-bottom:1.5rem;font-family:var(--ui)}header p{margin:0}
 .brand{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin-bottom:1rem;font-family:var(--ui)}.brand p{margin:0}.brand img{height:4rem;max-width:12rem;object-fit:contain;background:#fff;border-radius:4px}
-.intuition{--k:var(--intuition)}.analogy{--k:var(--analogy)}.definition{--k:var(--accent)}.caution{--k:var(--alert)}.takeaway{--k:var(--takeaway)}.note{--k:var(--quiet)}.worked{--k:var(--worked)}
-.callout{border-color:var(--k);background:color-mix(in srgb,var(--k) 6%,var(--bg))}.callout>.label,.kind{color:var(--k)}
+.intuition{--k:var(--intuition);--a:var(--intuition-a);--b:var(--intuition-b)}.analogy{--k:var(--analogy);--a:var(--analogy-a);--b:var(--analogy-b)}.definition{--k:var(--definition);--a:var(--definition-a);--b:var(--definition-b)}.caution{--k:var(--caution);--a:var(--caution-a);--b:var(--caution-b)}.takeaway{--k:var(--takeaway);--a:var(--takeaway-a);--b:var(--takeaway-b)}.note{--k:var(--quiet);--a:var(--note-a);--b:var(--note-b)}.worked{--k:var(--worked);--a:var(--worked-a);--b:var(--worked-b)}
+.callout{border-color:var(--k);background:color-mix(in srgb,var(--k) 6%,var(--bg))}.kind{color:var(--k)}
+.callout,.quiz{border-radius:12px;overflow:hidden}.callout>.label:first-child,.quiz>.label:first-child{margin:-1rem -1.25rem .9rem;padding:.5rem 1.25rem}.callout>.label{background:linear-gradient(90deg,var(--a),var(--b));color:#fff}
+.quiz{border-color:var(--quiet)}.quiz>.label:first-child{background:linear-gradient(90deg,color-mix(in srgb,#3b4ba0 18%,var(--bg)),color-mix(in srgb,#8a2a6b 18%,var(--bg)))}
+.num{display:inline-block;min-width:2.2rem;margin:0 .6rem 0 .35rem;padding:.1rem .5rem;border-radius:8px;background:linear-gradient(90deg,#0f766e,#3b4ba0);color:#fff;text-align:center}
 .steps{list-style:none;padding:0;counter-reset:s}.steps>li{counter-increment:s;margin-bottom:1rem}.steps>li>p:first-child::before{content:"Step " counter(s) ". ";font-family:var(--ui);font-weight:600;color:var(--k)}
-.flow{list-style:none;padding:0;margin:0 auto;max-width:34rem}.flow li{border:1px solid var(--accent);border-radius:8px;background:var(--tint);padding:.6rem 1rem;text-align:center}
+.flow li p{margin:.25rem 0 0}.flow{list-style:none;padding:0;margin:0 auto;max-width:34rem}.flow li{border:1px solid var(--accent);border-radius:8px;background:var(--tint);padding:.6rem 1rem;text-align:center}
 .flow li+li{margin-top:2.2rem;position:relative}.flow li+li::before{content:"\2193";position:absolute;top:-2.1rem;left:0;right:0;color:var(--accent);font-size:1.3rem;line-height:1.9rem}
 .bars{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:.5rem .75rem;margin:0}.bars dt{text-align:right}.bars dd{margin:0;display:flex;align-items:center;gap:.5rem}.bars span{height:1rem;background:var(--accent);border-radius:0 3px 3px 0;min-width:2px}
 .speaker{background:var(--soft);border-style:dashed;border-color:var(--quiet)}
@@ -67,17 +71,36 @@ figcaption{color:var(--quiet);text-align:center;margin-top:.5rem;font-size:1rem}
 .scroll{overflow-x:auto;margin:1.5rem 0}
 table{border-collapse:collapse;min-width:min(100%,24rem)}
 caption{text-align:left;color:var(--quiet);padding-bottom:.5rem}
-th,td{text-align:left;vertical-align:top;padding:.5rem 1rem .5rem 0;border-bottom:1px solid var(--line)}
-th{border-bottom:2px solid var(--ink)}
+th,td{text-align:left;vertical-align:top;padding:.5rem .8rem;border-bottom:1px solid var(--line)}
+th{background:#0f766e;color:#fff;border:0}tbody tr:nth-child(even){background:var(--soft)}table{border-bottom:2px solid var(--accent)}
 math{font-size:1.08em}.long{display:inline-block;max-width:100%;overflow-x:auto;overflow-y:hidden;vertical-align:bottom}
 .eq{padding:.5rem 0;text-align:center}
 ::highlight(find){background:#ffe08a;color:#1c2326}
 @media(max-width:860px){.page{display:block;padding:0 1rem}
 nav{padding:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5;max-height:70vh;margin:0 -1rem;padding:.25rem 1rem}
 main{padding-top:1.5rem}}
-@media print{nav,.tools,#bar,.skip,.copy{display:none!important}.page{display:block;max-width:none;padding:0}body{font-size:11pt}
+.go{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1rem 0 0;font-family:var(--ui)}.go input[type=range]{flex:1 1 8rem;min-width:0}
+input[type=range]{accent-color:var(--accent);height:1.75rem;cursor:pointer}
+.live li{cursor:pointer;transition:background .3s,border-color .3s}.flow.live li.on{background:var(--fade);border-color:transparent;color:#fff}.flow.live{margin-bottom:1rem}figure .go{max-width:34rem;margin:0 auto}
+.pulse::after{content:"";position:absolute;left:50%;top:-2.1rem;width:.6rem;height:.6rem;margin-left:-.3rem;border-radius:50%;background:#8a2a6b}
+.explore label{display:grid;grid-template-columns:minmax(0,1fr) auto;font-family:var(--ui);margin:.5rem 0}.explore label input{grid-column:1/-1;width:100%;margin:0}
+.explore output{font-weight:600}.explore .sum{display:block;font-family:var(--ui);font-size:1.25rem;margin:.75rem 0}.explore svg{display:block;width:100%;max-width:32rem;height:auto;margin:.5rem auto 1rem;overflow:visible}
+.explore svg text{font:15px var(--ui);fill:var(--quiet)}
+.term{all:unset;cursor:help;text-decoration:underline dotted var(--accent) 2px;text-underline-offset:.2em}.term:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#tip{position:absolute;z-index:9;max-width:min(22rem,calc(100vw - 2rem));padding:.7rem 1rem;border-radius:10px;background:var(--bg);border:2px solid var(--accent);box-shadow:0 6px 24px #0003;font-size:1rem}
+th button{all:unset;cursor:pointer;font-weight:600}th button:focus-visible{outline:3px solid #fff}th button::after{content:" \2195";opacity:.7}th[aria-sort=ascending] button::after{content:" \2191";opacity:1}th[aria-sort=descending] button::after{content:" \2193";opacity:1}
+.options button{width:100%;text-align:left;font-family:var(--body);margin:.2rem 0}.options button:disabled{color:var(--ink);cursor:default;background:var(--bg)}
+.options .right{border:2px solid var(--worked)}.options .wrong{border:2px solid var(--alert)}.mark{font-family:var(--ui);font-weight:600}
+textarea{display:block;width:100%;min-height:6rem;margin-top:.5rem;padding:.6rem;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--quiet);border-radius:8px;resize:vertical}
+@media screen{html:not(.all) .live>li.later,html:not(.all) .flow.live li:not(.on) p,html:not(.all) .later{display:none}.ready .static{display:none}}
+@media screen and (prefers-reduced-motion:no-preference){
+.live>li:not(.later),.flow.live li.on p,.answer[open]>*{animation:rise .35s ease-out}.pulse::after{animation:fall .6s ease-in both}
+@supports(animation-timeline:view()){details>.callout,details>.quiz,details>figure{animation:rise linear both;animation-timeline:view();animation-range:entry 0 entry 6rem}
+.bars span{transform-origin:left;animation:grow linear both;animation-timeline:view();animation-range:entry 0 cover 35%}}}
+@keyframes rise{from{opacity:0;transform:translateY(1rem)}}@keyframes grow{from{transform:scaleX(0)}}@keyframes fall{to{top:-.3rem;opacity:0}}
+@media print{.go,.explore form,#tip{display:none!important}.term{text-decoration:none}nav,.tools,#bar,.skip,.copy{display:none!important}.page{display:block;max-width:none;padding:0}body{font-size:11pt}
 :root,[data-theme=dark]{--bg:#fff;--soft:#fff;--ink:#000;--quiet:#444;--tint:#fff;--accent:#0f766e;--line:#bbb;--alert:#a3261b}
-.callout,.quiz,.speaker,figure,tr{break-inside:avoid}h2,h3{break-after:avoid}pre{white-space:pre-wrap}.scroll{overflow:visible}}
+.callout,.quiz,.speaker,figure,tr{break-inside:avoid}h2,h3{break-after:avoid}section[id^=s],h3.fresh{break-before:page}thead{display:table-header-group}header,.label,.num,th{print-color-adjust:exact;-webkit-print-color-adjust:exact}pre{white-space:pre-wrap}.scroll{overflow:visible}}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 </style>
 </head>
@@ -121,11 +144,12 @@ main{padding-top:1.5rem}}
   };
   id('find').oninput = e => {
     const q = e.target.value.trim().toLowerCase(), ranges = []; let shown = 0;
+    if (!q) document.documentElement.classList.remove('all');
     sections.forEach((s, i) => {
       const hit = !q || s.textContent.toLowerCase().includes(q);
       s.hidden = links[i].parentNode.hidden = !hit; shown += hit;
       if (!q || !hit) return;
-      s.firstElementChild.open = true;
+      s.firstElementChild.open = true; document.documentElement.classList.add('all');
       const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
       for (let n; n = walk.nextNode();) for (let at = -1; (at = n.data.toLowerCase().indexOf(q, at + 1)) >= 0;) {
         if (at + q.length > n.length) break;
@@ -142,6 +166,113 @@ main{padding-top:1.5rem}}
     }
     b.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(() => { b.textContent = 'Copy'; }, 1500);
   });
+  const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+  const button = (text, run) => { const b = make('button', text); b.type = 'button'; b.onclick = run; return b; };
+  const slider = (min, max, step, value, name, run) => { const r = make('input'); Object.assign(r, {type: 'range', min, max, step, value}); r.setAttribute('aria-label', name); r.oninput = () => run(+r.value); return r; };
+
+  // Solved problems: one step at a time. Search and print show all of them.
+  $('.steps').forEach(list => {
+    const steps = [...list.children], rest = []; if (steps.length < 2) return;
+    for (let e = list.nextElementSibling; e; e = e.nextElementSibling) rest.push(e);
+    const go = n => {
+      steps.forEach((s, i) => s.classList.toggle('later', i >= n)); rest.forEach(e => e.classList.toggle('later', n < steps.length));
+      line.value = n; say.textContent = `Step ${n} of ${steps.length}`; next.disabled = n === steps.length;
+    };
+    const bar = make('div', '', 'go'), say = make('span'), line = slider(1, steps.length, 1, 1, 'Steps shown', go), next = button('Next step', () => go(+line.value + 1));
+    say.setAttribute('role', 'status'); bar.append(next, line, say, button('Show all', () => go(steps.length))); list.classList.add('live'); list.after(bar); go(1);
+  });
+
+  // Flowcharts: play, drag or select a stage.
+  $('.flow').forEach(list => {
+    const steps = [...list.children]; let timer;
+    const stop = () => { clearInterval(timer); timer = 0; play.textContent = 'Play'; };
+    const go = n => { steps.forEach((s, i) => { s.classList.toggle('on', i === n); s.classList.toggle('pulse', i === n && n > 0); }); line.value = n + 1; say.textContent = `Stage ${n + 1} of ${steps.length}`; };
+    const play = button('Play', () => {
+      if (timer) return stop();
+      let n = +line.value >= steps.length ? -1 : +line.value - 1; play.textContent = 'Pause';
+      timer = setInterval(() => { if (++n < steps.length) go(n); else stop(); }, 1800); go(n = Math.max(n, 0));
+    });
+    const bar = make('div', '', 'go'), say = make('span'), line = slider(1, steps.length, 1, 1, 'Stage', v => { stop(); go(v - 1); });
+    say.setAttribute('role', 'status'); bar.append(play, line, say); list.classList.add('live'); list.after(bar);
+    steps.forEach((s, i) => { s.onclick = () => { stop(); go(i); }; }); go(0);
+  });
+
+  // Formulas with sliders. notesmaker/explore.py checks the tree and has the same operations.
+  const ops = {'+': (a, b) => a + b, '-': (a, b) => a - b, '*': (a, b) => a * b, '/': (a, b) => a / b, '^': (a, b) => a ** b, neg: a => -a, abs: Math.abs, min: Math.min, max: Math.max,
+    exp: Math.exp, log: Math.log, log2: Math.log2, log10: Math.log10, sqrt: Math.sqrt, sin: Math.sin, cos: Math.cos, tanh: Math.tanh};
+  const value = (t, at) => Array.isArray(t) ? ops[t[0]](...t.slice(1).map(x => value(x, at))) : typeof t === 'string' ? at[t] : t;
+  const short = x => String(+x.toPrecision(4)), svg = (tag, set) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in set) e.setAttribute(k, set[k]); return e; };
+  $('.explore').forEach(box => {
+    const {tree, inputs, result} = JSON.parse(box.dataset.explore), at = {}, form = make('form'), sum = make('output', '', 'sum'); let turn = inputs[0];
+    const plot = svg('svg', {viewBox: '0 0 400 220', role: 'img'}), line = svg('path', {fill: 'none', stroke: 'var(--accent)', 'stroke-width': 3}), dot = svg('circle', {r: 7, fill: '#8a2a6b', stroke: '#fff', 'stroke-width': 2});
+    const axis = svg('path', {d: 'M50 10V180H390', fill: 'none', stroke: 'var(--quiet)'}), text = (x, y, anchor) => { const e = svg('text', {x, y, 'text-anchor': anchor}); plot.append(e); return e; };
+    const high = text(44, 18, 'end'), low = text(44, 180, 'end'), left = text(50, 200, 'start'), right = text(390, 200, 'end'), name = text(220, 216, 'middle'); plot.append(axis, line, dot);
+    const draw = () => {
+      const y = value(tree, at), xs = [...Array(81)].map((_, i) => turn.min + (turn.max - turn.min) * i / 80), ys = xs.map(x => value(tree, {...at, [turn.symbol]: x})), good = [...ys, y].filter(isFinite);
+      let a = Math.min(...good), b = Math.max(...good); if (a === b) { a -= 1; b += 1; }
+      const X = x => 50 + 340 * (x - turn.min) / (turn.max - turn.min), Y = v => 180 - 165 * (v - a) / (b - a);
+      line.setAttribute('d', ys.map((v, i) => isFinite(v) ? (i && isFinite(ys[i - 1]) ? 'L' : 'M') + X(xs[i]).toFixed(1) + ' ' + Y(v).toFixed(1) : '').join(''));
+      dot.style.display = isFinite(y) ? '' : 'none'; if (isFinite(y)) { dot.setAttribute('cx', X(at[turn.symbol])); dot.setAttribute('cy', Y(y)); }
+      sum.replaceChildren(rich(result), `: ${isFinite(y) ? short(y) : 'no value here'}`); high.textContent = short(b); low.textContent = short(a); left.textContent = short(turn.min); right.textContent = short(turn.max); name.textContent = plain(turn.name);
+      plot.setAttribute('aria-label', `Curve of ${plain(result)} against ${plain(turn.name)}`);
+    };
+    const rich = html => { const e = make('span'); e.innerHTML = html; return e; }, plain = html => rich(html).textContent;
+    inputs.forEach(i => {
+      const l = make('label'), out = make('output', short(i.start)); at[i.symbol] = i.start;
+      l.append(rich(i.name), out, slider(i.min, i.max, i.step, i.start, plain(i.name), v => { at[i.symbol] = v; out.textContent = short(v); turn = i; draw(); })); form.append(l);
+    });
+    form.onsubmit = () => false; form.append(sum, plot); box.querySelector('.static').after(form); box.classList.add('ready'); draw();
+  });
+
+  // Quiz questions with options: choose one to see whether it is right.
+  $('.quiz[data-right]').forEach(q => {
+    const right = +q.dataset.right, answer = q.querySelector('.answer');
+    const picks = $('.options li', q).map((li, i) => { const b = button('', () => {
+      picks.forEach(p => { p.disabled = true; });
+      const flag = (n, cls, text) => { picks[n].classList.add(cls); picks[n].append(make('span', ' ' + text, 'mark')); };
+      flag(right, 'right', '✓ Correct answer'); if (i !== right) flag(i, 'wrong', '✗ Your answer'); answer.open = true;
+    }); b.append(...li.childNodes); li.append(b); return b; });
+  });
+
+  // Tables: select a heading to sort, a third time for the original order.
+  $('.scroll>table').forEach(t => {
+    const body = t.tBodies[0], rows = [...body.rows], heads = $('th', t); if (rows.length < 3) return;
+    const number = s => { const m = s.replace(/[,\s]/g, '').match(/^[^\d.-]?(-?\d*\.?\d+)%?$/); return m ? +m[1] : NaN; };
+    heads.forEach((h, i) => { const b = button('', () => {
+      const way = {none: 'ascending', ascending: 'descending', descending: 'none'}[h.getAttribute('aria-sort') || 'none'], cell = r => r.cells[i]?.textContent.trim() || '';
+      heads.forEach(x => x.removeAttribute('aria-sort')); if (way !== 'none') h.setAttribute('aria-sort', way);
+      const sums = rows.every(r => !isNaN(number(cell(r)))), by = (a, b) => sums ? number(cell(a)) - number(cell(b)) : cell(a).localeCompare(cell(b), undefined, {numeric: true});
+      body.append(...(way === 'none' ? rows : [...rows].sort((a, b) => way === 'ascending' ? by(a, b) : by(b, a))));
+    }); b.append(...h.childNodes); h.append(b); });
+  });
+
+  // Words from the word bank: their first use in each section shows the meaning.
+  const words = $('[data-words] tbody tr').map(r => [r.cells[0].textContent.replace(/\s*\(.*\)$/, '').trim(), r.cells[1]]).filter(([w]) => w.length > 2).sort((a, b) => b[0].length - a[0].length);
+  if (words.length) {
+    const tip = make('div'); tip.id = 'tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true; document.body.append(tip);
+    const hide = () => { tip.hidden = true; }, show = (b, meaning) => {
+      tip.replaceChildren(...[...meaning.childNodes].map(n => n.cloneNode(true))); tip.hidden = false; const r = b.getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(r.left + scrollX, document.documentElement.clientWidth - tip.offsetWidth - 8)) + 'px';
+      tip.style.top = (r.bottom + tip.offsetHeight + 8 > innerHeight ? r.top - tip.offsetHeight - 6 : r.bottom + 6) + scrollY + 'px';
+    };
+    addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+    sections.filter(s => !s.hasAttribute('data-words')).forEach(s => words.forEach(([w, meaning]) => {
+      const find = new RegExp('(?<![\\p{L}\\d])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\d])', 'iu');
+      const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT, n => n.parentNode.closest('p:not(.label):not(.source),li') && !n.parentNode.closest('button,code,math,summary,.answer,.speaker,form') && find.test(n.data) ? 1 : 2), n = walk.nextNode();
+      if (!n) return;
+      const hit = n.splitText(n.data.search(find)); hit.splitText(w.length); const b = button('', () => show(b, meaning)); b.className = 'term'; b.setAttribute('aria-describedby', 'tip');
+      hit.replaceWith(b); b.append(hit); b.onmouseenter = b.onfocus = () => show(b, meaning); b.onmouseleave = b.onblur = hide;
+    }));
+  }
+
+  // Students can type their answers. They stay in this browser, when it allows that.
+  $('.blank').forEach((p, i) => {
+    const t = make('textarea'), key = `nrvl ${document.title} ${i} ${(p.previousElementSibling?.textContent || '').slice(0, 60)}`; t.setAttribute('aria-label', 'Your answer');
+    try { t.value = localStorage.getItem(key) || ''; } catch { t.placeholder = 'Not saved when you close this page'; }
+    t.oninput = () => { try { localStorage.setItem(key, t.value); } catch { t.placeholder = ''; } };
+    p.className = ''; p.after(t);
+  });
+
   addEventListener('beforeprint', () => $('main details').forEach(d => { d.open = true; }));
 })();
 </script>

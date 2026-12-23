@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.request
 from pathlib import Path
 
@@ -30,6 +31,7 @@ COOKIE = "notesmaker_key"
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024
 jobs, lock = {}, threading.Lock()
+written = {}  # parts the AI finished, kept only while the app runs
 uploads = None  # temporary folder, set in main()
 
 
@@ -113,7 +115,7 @@ def api_extract():
     if not files:
         return jsonify(error="Choose at least one file."), 400
     sources, errors = extract_all(files, folder / "images")
-    jobs[jid] = {"sources": sources, "state": "ready", "message": "", "fraction": 0, "cancel": threading.Event(), "result": None}
+    jobs[jid] = {"sources": sources, "state": "ready", "message": "", "fraction": 0, "cancel": threading.Event(), "result": None, "began": None, "built": None, "ended": None}
     return jsonify(job=jid, errors=errors, calls=len(make_chunks([u for s in sources for u in s.units])), files=[
         {"name": s.name, "parts": len(s.units), "images": len(s.images), "notes": sum(bool(u["notes"]) for u in s.units), "warnings": s.warnings} for s in sources])
 
@@ -138,7 +140,7 @@ def api_generate(jid):
     if not job["sources"]:
         return jsonify(error="None of these files can be used."), 400
     extra = chosen(data)
-    return start(job, lambda say: convert(job["sources"], output, provider, OUTPUT, say, job["cancel"], brand=brand.load(), logo=brand.logo(), **choose(provider, *extra)))
+    return start(job, lambda say: convert(job["sources"], output, provider, OUTPUT, say, job["cancel"], brand=brand.load(), logo=brand.logo(), written=written, **choose(provider, *extra)))
 
 
 def chosen(data):
@@ -150,12 +152,17 @@ def start(job, make):
     with lock:
         if job["state"] == "running":
             return jsonify(error="These notes are already being made."), 409
-        job.update(state="running", message="Starting", fraction=0, cancel=threading.Event())
+        job.update(state="running", message="Starting", fraction=0, cancel=threading.Event(), began=time.monotonic(), built=None, ended=None)
+
+    def say(message, fraction):
+        if message == "Building the files":  # every AI answer has arrived
+            job["built"] = time.monotonic()
+        job.update(message=message, fraction=fraction)
 
     def work():
         try:
-            result = make(lambda m, f: job.update(message=m, fraction=f))
-            job.update(state="done", message="Done", fraction=1, result=result)
+            result = make(say)
+            job.update(ended=time.monotonic(), state="done", message="Done", fraction=1, result=result)
         except Cancelled:
             job.update(state="cancelled", message="Cancelled. Nothing was changed.")
         except (GenerateError, ExtractError) as exc:
@@ -163,6 +170,8 @@ def start(job, make):
         except Exception as exc:
             app.logger.exception("conversion failed")
             job.update(state="error", message=f"Something went wrong while building the notes ({type(exc).__name__}: {exc}).")
+        finally:
+            job["ended"] = job["ended"] or time.monotonic()
     threading.Thread(target=work, daemon=True).start()
     return jsonify(ok=True)
 
@@ -202,7 +211,9 @@ def api_make(jid, kind):
 @app.get("/api/job/<jid>")
 def api_job(jid):
     job = get_job(jid)
-    return jsonify({k: job[k] for k in ("state", "message", "fraction", "result")})
+    now = job["ended"] or time.monotonic()
+    ai = (job["built"] or now) - job["began"] if job["began"] else 0
+    return jsonify(**{k: job[k] for k in ("state", "message", "fraction", "result")}, seconds={"ai": ai, "files": now - job["built"] if job["built"] else 0})
 
 
 @app.post("/api/cancel/<jid>")

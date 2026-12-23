@@ -3,7 +3,7 @@ import re
 from html import escape
 from pathlib import Path
 
-from .generate import GLOSSARY, student_edition
+from .generate import GLOSSARY, right_option, student_edition
 from .render_html import HtmlRenderer
 from .render_latex import PREAMBLE, LatexRenderer
 
@@ -27,13 +27,11 @@ def cards(doc):
 
 def quizzes(doc):
     """[(topic, block, index of the right option or None)]. Only questions the AI added: a source question may be graded work."""
-    norm = lambda t: re.sub(r"^\(?[a-h][.)]\s+", "", " ".join(t.lower().split())).rstrip(".")
     out = []
     for s in doc["sections"]:
         for b in s["blocks"]:
             if b["type"] == "quiz" and b["origin"] == "added":
-                right = [i for i, o in enumerate(b["options"]) if norm(o) == norm(b["answer"])]
-                out.append((s["title"], b, right[0] if len(right) == 1 else None))
+                out.append((s["title"], b, right_option(b)))
     return out
 
 
@@ -51,7 +49,7 @@ def _short(text):
 
 def sheet(doc, bank):
     """([(heading, [(label, text or formula, added)])], number left out), most useful first until the page is full."""
-    groups = {"Formulas": [], "Remember": [], "Definitions": [], "Common traps": [], "Terms and symbols": []}
+    groups = {"Formulas": [], "Pocket this": [], "Meanings": [], "Slip alerts": [], "Terms and symbols": []}
     seen = set()
     for s in student_edition(doc)["sections"]:
         for b in s["blocks"]:
@@ -59,16 +57,17 @@ def sheet(doc, bank):
             if b["type"] == "equation" and bank.get(b["latex"], True):
                 groups["Formulas"].append((s["title"], b["latex"], added))
             elif b["type"] == "callout" and b["kind"] in ("takeaway", "definition", "caution"):
-                name = {"takeaway": "Remember", "definition": "Definitions", "caution": "Common traps"}[b["kind"]]
+                name = {"takeaway": "Pocket this", "definition": "Meanings", "caution": "Slip alerts"}[b["kind"]]
                 label = "" if b["kind"] == "takeaway" else b["title"].strip() or s["title"]
-                groups[name].append((label, _short(b["text"]), added))
+                points = re.sub(r"(^|\n)\s*(?:[-*•]|\d{1,2}[.)])\s+", " • ", b["text"]).strip()  # a list stays readable in one paragraph
+                groups[name].append((label, _short(points), added))
             elif b["type"] == "table" and s["title"] == GLOSSARY:
                 groups["Terms and symbols"] += [(name, meaning, True) for name, meaning in b["rows"]]
     left, room, out = 0, ROOM, []
     for heading, items in groups.items():
         keep = []
         for item in items:
-            key = item[0].lower() if heading in ("Definitions", "Terms and symbols") else item[1]
+            key = item[0].lower() if heading in ("Meanings", "Terms and symbols") else item[1]
             if key in seen:
                 continue
             seen.add(key)
