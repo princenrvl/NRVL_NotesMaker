@@ -1,0 +1,209 @@
+"""Local GUI server. Listens on 127.0.0.1 only and needs the per-launch key in the opening address."""
+import atexit
+import hmac
+import os
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import urllib.request
+from pathlib import Path
+
+from flask import Flask, abort, jsonify, make_response, redirect, request, send_file
+from werkzeug.serving import make_server
+
+from . import tools
+from .extract import ExtractError
+from .generate import Cancelled, GenerateError, make_chunks
+from .pipeline import OUTPUTS, convert, extract_all, zip_all
+
+ROOT = Path(__file__).resolve().parent.parent
+WORK = ROOT / ".work"
+KEY = secrets.token_urlsafe(24)
+COOKIE = "notesmaker_key"
+app = Flask(__name__, static_folder=None)
+app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024
+jobs, lock = {}, threading.Lock()
+uploads = None  # temporary folder, set in main()
+
+
+@app.before_request
+def guard():
+    # The Host check blocks DNS rebinding; the strict cookie blocks other websites.
+    if request.host.split(":")[0] != "127.0.0.1":
+        abort(403)
+    if request.path == "/ping" or (request.path == "/" and hmac.compare_digest(request.args.get("key", ""), KEY)):
+        return None
+    if not hmac.compare_digest(request.cookies.get(COOKIE, ""), KEY):
+        return "Open NRVL_NotesMaker again from the app icon. This page belongs to an earlier session.", 403
+
+
+@app.after_request
+def headers(res):
+    res.headers["X-Content-Type-Options"] = "nosniff"
+    res.headers["Cache-Control"] = "no-store"
+    res.headers["Referrer-Policy"] = "no-referrer"
+    return res
+
+
+@app.errorhandler(413)
+def too_big(_):
+    return jsonify(error="These files are larger than 500 MB together. Add fewer files."), 413
+
+
+@app.get("/ping")
+def ping():
+    return "nrvl-notesmaker"
+
+
+@app.get("/")
+def home():
+    if "key" in request.args:
+        res = make_response(redirect("/"))
+        res.set_cookie(COOKIE, KEY, httponly=True, samesite="Strict")
+        return res
+    return send_file(Path(__file__).parent / "web" / "app.html")
+
+
+@app.get("/icon.svg")
+def icon():
+    return send_file(ROOT / "assets" / "icon.svg")
+
+
+@app.get("/api/status")
+def status():
+    return jsonify({n: bool(tools.find(n)) for n in ("claude", "codex", "pandoc", "pdflatex")})
+
+
+def get_job(jid):
+    return jobs.get(jid) or abort(404)
+
+
+@app.post("/api/extract")
+def api_extract():
+    jid = secrets.token_hex(8)
+    folder = Path(uploads, jid)
+    folder.mkdir()
+    files = []
+    for n, f in enumerate(request.files.getlist("files")):
+        path = folder / f"upload{n}"  # never use the sent name as a path
+        f.save(path)
+        files.append((path, Path(f.filename or "file").name))
+    if not files:
+        return jsonify(error="Choose at least one file."), 400
+    sources, errors = extract_all(files, folder / "images")
+    jobs[jid] = {"sources": sources, "state": "ready", "message": "", "fraction": 0, "cancel": threading.Event(), "result": None}
+    return jsonify(job=jid, errors=errors, calls=len(make_chunks([u for s in sources for u in s.units])), files=[
+        {"name": s.name, "parts": len(s.units), "images": len(s.images), "notes": sum(bool(u["notes"]) for u in s.units), "warnings": s.warnings} for s in sources])
+
+
+@app.post("/api/generate/<jid>")
+def api_generate(jid):
+    job, data = get_job(jid), request.get_json(force=True)
+    output, provider = data.get("output"), data.get("provider")
+    if output not in OUTPUTS or provider not in ("claude", "codex"):
+        return jsonify(error="Choose an output type and an AI provider."), 400
+    if not job["sources"]:
+        return jsonify(error="None of these files can be used."), 400
+    with lock:
+        if job["state"] == "running":
+            return jsonify(error="These notes are already being made."), 409
+        job.update(state="running", message="Starting", fraction=0, result=None, cancel=threading.Event())
+
+    def work():
+        try:
+            result = convert(job["sources"], output, provider, ROOT / "output",
+                             lambda m, f: job.update(message=m, fraction=f), job["cancel"])
+            job.update(state="done", message="Done", fraction=1, result=result)
+        except Cancelled:
+            job.update(state="cancelled", message="Cancelled. No notes were saved.")
+        except (GenerateError, ExtractError) as exc:
+            job.update(state="error", message=str(exc))
+        except Exception as exc:
+            app.logger.exception("conversion failed")
+            job.update(state="error", message=f"Something went wrong while building the notes ({type(exc).__name__}: {exc}).")
+    threading.Thread(target=work, daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.get("/api/job/<jid>")
+def api_job(jid):
+    job = get_job(jid)
+    return jsonify({k: job[k] for k in ("state", "message", "fraction", "result")})
+
+
+@app.post("/api/cancel/<jid>")
+def api_cancel(jid):
+    get_job(jid)["cancel"].set()
+    return jsonify(ok=True)
+
+
+@app.get("/file/<jid>/<name>")
+def api_file(jid, name):
+    result = get_job(jid)["result"] or abort(404)
+    folder = Path(result["folder"])
+    if name == "all":
+        return send_file(zip_all(folder), as_attachment=True, download_name=f"{folder.name}.zip")
+    if name not in result["files"]:
+        abort(404)
+    path = folder / result["files"][name]
+    if not path.is_file():
+        return "This file was moved or deleted from the output folder.", 404
+    kind = {".tex": "text/plain; charset=utf-8"}.get(path.suffix)
+    return send_file(path, mimetype=kind, as_attachment="download" in request.args, download_name=path.name)
+
+
+@app.post("/api/quit")
+def api_quit():
+    threading.Timer(0.3, lambda: os.kill(os.getpid(), signal.SIGTERM)).start()
+    return jsonify(ok=True)
+
+
+def open_browser(url):
+    if os.environ.get("NOTESMAKER_NO_OPEN"):
+        print(url, flush=True)
+    else:
+        subprocess.run(["/usr/bin/open", url], check=False)
+
+
+def main():
+    global uploads
+    WORK.mkdir(exist_ok=True)
+    note = WORK / "address"
+    try:  # already running: show that window again
+        url = note.read_text()
+        with urllib.request.urlopen(url.split("/?")[0] + "/ping", timeout=2) as r:
+            if r.read() == b"nrvl-notesmaker":
+                return open_browser(url)
+    except (OSError, ValueError):
+        pass
+    uploads = tempfile.mkdtemp(prefix="uploads-", dir=WORK)
+    server = make_server("127.0.0.1", int(os.environ.get("NOTESMAKER_PORT", 0)), app, threaded=True)
+    url = f"http://127.0.0.1:{server.server_port}/?key={KEY}"
+    fd = os.open(note, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(url)
+
+    def clean():
+        for job in jobs.values():
+            job["cancel"].set()
+        shutil.rmtree(uploads, ignore_errors=True)
+        note.unlink(missing_ok=True)
+    atexit.register(clean)
+
+    def stop(*_):
+        for job in jobs.values():
+            job["cancel"].set()
+        threading.Timer(1.0, server.shutdown).start()  # lets a running AI command be stopped first
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    print("NRVL_NotesMaker is running. Use Quit in the app, or press Ctrl+C here.", file=sys.stderr)
+    open_browser(url)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

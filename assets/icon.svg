@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="NRVL_NotesMaker">
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="#0f766e"/>
+  <path d="M252 232H412V792H252Z" fill="#ffffff"/>
+  <path d="M612 232H692L772 312V792H612Z" fill="#ffffff"/>
+  <path d="M252 232H412L772 792H612Z" fill="#a9d5cf"/>
+  <path d="M692 232V312H772Z" fill="#5fa9a1"/>
+</svg>

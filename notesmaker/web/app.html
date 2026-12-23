@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NRVL_NotesMaker</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:light;--bg:#f3f6f6;--card:#fff;--ink:#1c2326;--quiet:#525b66;--line:#c9d2d3;--accent:#0f766e;--on:#fff;--tint:#e8f3f1;--alert:#a3261b;
+--ui:"Avenir Next","Segoe UI",system-ui,sans-serif;--body:Charter,"Iowan Old Style",Georgia,serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+[data-theme=dark]{color-scheme:dark;--bg:#15191b;--card:#1f2527;--ink:#e6eaea;--quiet:#a9b3b6;--line:#3f4a4d;--accent:#5fc9bd;--on:#10201e;--tint:#1c312f;--alert:#ff9d92}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.6 var(--ui);overflow-wrap:break-word}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+header{display:flex;align-items:center;gap:.75rem;padding:1rem 1.5rem;flex-wrap:wrap}
+header img{width:40px;height:40px}h1{font-size:1.25rem;margin:0;flex:1}
+h2{font-size:1.1rem;margin:0 0 .75rem}
+ol.steps{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;list-style:none;margin:0;padding:0 1.5rem 1rem;color:var(--quiet)}
+.steps [aria-current]{color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:.35em;text-decoration-thickness:2px}
+main{display:grid;grid-template-columns:22rem minmax(0,1fr);gap:1.5rem;padding:0 1.5rem 1.5rem;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1.25rem}
+.card+.card{margin-top:1rem}
+button,.btn{font:inherit;display:inline-block;padding:.55rem .95rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+button:hover:not(:disabled),.btn:hover{background:var(--tint)}
+button:disabled{color:var(--quiet);border-color:var(--line);cursor:not-allowed}
+.main{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}.main:hover:not(:disabled){background:var(--accent);filter:brightness(.9)}
+.main:disabled{background:var(--bg);color:var(--quiet)}
+#drop{border:2px dashed var(--quiet);border-radius:8px;padding:1.5rem 1rem;text-align:center}
+#drop.over{border-color:var(--accent);background:var(--tint)}#drop p{margin:0 0 .75rem}
+.small{color:var(--quiet);margin:.5rem 0 0}
+ul.files{list-style:none;margin:1rem 0 0;padding:0}.files li{padding:.6rem 0;border-top:1px solid var(--line)}
+.files strong{display:block}.bad{color:var(--alert)}
+fieldset{border:0;margin:0 0 1rem;padding:0}legend{font-weight:600;padding:0;margin-bottom:.25rem}
+fieldset label{display:inline-flex;gap:.4rem;align-items:center;margin-right:1rem;padding:.25rem 0}input[type=radio]{accent-color:var(--accent);width:1.1rem;height:1.1rem}
+.notice{background:var(--tint);border-radius:6px;padding:.6rem .8rem;margin:0 0 1rem}
+.row{display:flex;flex-wrap:wrap;gap:.5rem}
+progress{width:100%;height:.75rem;accent-color:var(--accent);margin-top:1rem}
+.error{border:1px solid var(--alert);color:var(--alert);border-radius:6px;padding:.6rem .8rem;margin:1rem 0 0;white-space:pre-wrap}
+.bar{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between;margin-bottom:1rem}
+[role=tablist]{display:flex;gap:.25rem}[role=tab][aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+.view{height:calc(100vh - 20rem);min-height:28rem;border:1px solid var(--line);border-radius:6px;overflow:auto;background:#fff}
+iframe{width:100%;height:100%;border:0;display:block}
+pre{margin:0;padding:1rem;font:1rem/1.5 var(--mono);white-space:pre-wrap;color:#1c2326}
+.empty{padding:1.5rem;color:#1c2326;font-family:var(--body);font-size:1.0625rem;max-width:40rem}.empty h2{font-family:var(--ui)}
+footer.card{margin:0 1.5rem 1.5rem}footer p{margin:0}
+details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:0 1rem 1rem}header,ol.steps{padding-left:1rem;padding-right:1rem}.view{height:75vh}footer.card{margin:0 1rem 1rem}}
+</style>
+</head>
+<body>
+<header><img src="/icon.svg" alt=""><h1>NRVL_NotesMaker</h1>
+<button id="theme" aria-pressed="false">Dark theme</button><button id="quit">Quit</button></header>
+<ol class="steps" id="steps"><li>1 Upload</li><li>2 Options</li><li>3 Generate</li><li>4 Preview</li><li>5 Export</li></ol>
+<main>
+<div>
+<section class="card" aria-labelledby="h-up"><h2 id="h-up">Upload</h2>
+<div id="drop"><p>Drop files here</p><button id="pick">Choose files</button><input id="file" type="file" multiple hidden></div>
+<p class="small">PPTX, DOCX, DOC, PDF, TXT, MD, HTML, IPYNB, CSV, RTF and code. Several files make one set of notes.</p>
+<ul class="files" id="files"></ul><p class="small" id="reading" role="status"></p></section>
+<section class="card" aria-labelledby="h-opt"><h2 id="h-opt">Options</h2>
+<fieldset><legend>Output</legend>
+<label><input type="radio" name="output" value="both" checked>Both</label><label><input type="radio" name="output" value="latex">LaTeX</label><label><input type="radio" name="output" value="html">HTML</label></fieldset>
+<fieldset><legend>AI provider</legend>
+<label><input type="radio" name="provider" value="claude" checked>Claude</label><label><input type="radio" name="provider" value="codex">Codex</label></fieldset>
+<p class="notice">The text of your files is sent to the AI provider you select, through the command set up on this Mac. If your <code>claude</code> command uses a gateway, the gateway receives the text too. Speaker notes and image files are not sent.</p>
+<div class="row"><button class="main" id="go" disabled>Generate notes</button><button id="cancel" hidden>Cancel</button></div>
+<progress id="prog" max="1" value="0" hidden aria-label="Progress"></progress><p class="small" id="msg" role="status"></p>
+<div class="error" id="err" role="alert" hidden></div></section>
+</div>
+<section class="card" aria-labelledby="h-pre"><h2 id="h-pre">Preview</h2>
+<div class="bar">
+<div role="tablist" aria-label="Preview type"><button role="tab" id="t-html" aria-controls="view" aria-selected="true">HTML</button><button role="tab" id="t-tex" aria-controls="view" aria-selected="false" tabindex="-1">LaTeX</button><button role="tab" id="t-pdf" aria-controls="view" aria-selected="false" tabindex="-1">PDF</button></div>
+<fieldset style="margin:0"><legend class="small" style="float:left;margin:.25rem .75rem 0 0">Edition</legend>
+<label><input type="radio" name="edition" value="teacher" checked>Teacher</label><label><input type="radio" name="edition" value="student">Student</label></fieldset></div>
+<div class="view" id="view" role="tabpanel" tabindex="0" aria-labelledby="t-html"></div>
+<div id="export" hidden style="margin-top:1rem"><h2>Export</h2><div class="row" id="buttons"></div>
+<p class="small">The student edition leaves out speaker notes and quiz answers. Everything is also saved in <span id="where"></span></p>
+<details id="cov"><summary></summary><div></div></details>
+<details id="warn"><summary></summary><ul></ul></details></div></section>
+</main>
+<footer class="card" aria-labelledby="h-about"><h2 id="h-about">About</h2>
+<p><strong>An NRVL Apps Product.</strong> Created by NRVL in NRVL Labs.</p>
+<p class="small">NRVL_NotesMaker is open source under the MIT License.</p></footer>
+<script>
+const $ = id => document.getElementById(id), radio = n => document.querySelector(`input[name=${n}]:checked`).value;
+let tools = {}, job = null, ready = false, busy = false, result = null, tab = 'html', picked = [];
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const step = n => [...$('steps').children].forEach((li, i) => i === n - 1 ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current'));
+const fail = m => { $('err').textContent = m || ''; $('err').hidden = !m; };
+async function api(url, opt) {
+  let r; try { r = await fetch(url, opt); } catch { throw Error('The app is not running any more. Open NRVL_NotesMaker again.'); }
+  const type = r.headers.get('content-type') || '', data = type.includes('json') ? await r.json() : {error: await r.text()};
+  if (!r.ok) throw Error(type.includes('html') && r.status !== 403 ? `The app reported an error (${r.status}).` : data.error);
+  return data;
+}
+function sync() {
+  const missing = tools[radio('provider')] === false;
+  $('go').disabled = !ready || busy || missing;
+  $('cancel').hidden = !busy; $('pick').disabled = busy;
+  document.querySelectorAll('[name=output],[name=provider]').forEach(i => { i.disabled = busy; });
+  if (!busy) fail(missing ? `The ${radio('provider')} command was not found on this Mac. Install it and sign in, or choose the other provider.` : '');
+}
+document.querySelectorAll('[name=provider]').forEach(i => i.onchange = sync);
+api('/api/status').then(t => { tools = t; if (!t.claude && t.codex) document.querySelector('[value=codex]').checked = true; sync();
+  if (!t.pandoc) fail('Pandoc is missing. It is needed for Word, HTML, Markdown and notebook files, and for equations. Install it with: brew install pandoc'); }).catch(e => fail(e.message));
+
+async function load(list) {
+  if (busy || !list.length) return;
+  picked = [...picked.filter(p => ![...list].some(f => f.name === p.name)), ...list];
+  await read();
+}
+let turn = 0;
+async function read() {
+  const mine = ++turn; ready = false; job = null; sync(); $('files').replaceChildren(); $('msg').textContent = '';
+  if (!picked.length) { $('reading').textContent = ''; step(1); return; }
+  $('reading').textContent = 'Reading files…';
+  const form = new FormData(); picked.forEach(f => form.append('files', f, f.name));
+  try {
+    const d = await api('/api/extract', {method: 'POST', body: form});
+    if (mine !== turn) return;
+    const row = (name, line, bad, extra = []) => {
+      const li = el('li'), rm = el('button', 'Remove'); li.append(el('strong', name), el('div', line, bad ? 'bad' : ''));
+      extra.forEach(w => li.append(el('div', 'Note: ' + w)));
+      rm.setAttribute('aria-label', 'Remove ' + name); rm.onclick = () => { if (!busy) { picked = picked.filter(p => p.name !== name); read(); } };
+      li.append(rm); $('files').append(li);
+    };
+    d.files.forEach(f => row(f.name, `Ready: ${f.parts} part${f.parts === 1 ? '' : 's'}` + (f.images ? `, ${f.images} image${f.images === 1 ? '' : 's'}` : '') + (f.notes ? `, speaker notes on ${f.notes}` : ''), false, f.warnings));
+    d.errors.forEach(e => row(e.name, e.message, true));
+    job = d.job; ready = d.calls > 0;
+    $('reading').textContent = ready ? `This needs at least ${d.calls} AI call${d.calls === 1 ? '' : 's'}.` : 'None of these files can be used.';
+    step(ready ? 2 : 1); sync();
+  } catch (e) { if (mine === turn) { $('reading').textContent = ''; fail(e.message); } }
+}
+$('pick').onclick = () => $('file').click();
+$('file').onchange = e => { const l = [...e.target.files]; e.target.value = ''; load(l); };
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); load([...e.dataTransfer.files]); });
+
+$('go').onclick = async () => {
+  const id = job; busy = true; sync(); fail(); step(3); $('prog').hidden = false; $('prog').value = 0; $('msg').textContent = 'Starting';
+  try {
+    await api('/api/generate/' + id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({output: radio('output'), provider: radio('provider')})});
+    for (;;) {
+      const j = await api('/api/job/' + id); $('msg').textContent = j.message; $('prog').value = j.fraction;
+      if (j.state === 'running') { await new Promise(r => setTimeout(r, 700)); continue; }
+      busy = false; sync(); $('prog').hidden = true;
+      if (j.state === 'done') { result = {...j.result, job: id}; done(); }
+      else { step(2); if (j.state === 'error') { $('msg').textContent = ''; fail(j.message); } }
+      return;
+    }
+  } catch (e) { busy = false; sync(); $('prog').hidden = true; fail(e.message); }
+};
+$('cancel').onclick = () => { $('msg').textContent = 'Cancelling'; api('/api/cancel/' + job, {method: 'POST'}).catch(e => fail(e.message)); };
+
+const link = (name, dl) => `/file/${result.job}/${name}${dl ? '?download' : ''}`;
+function done() {
+  step(4); $('export').hidden = false; $('where').textContent = result.folder;
+  if (!result.files['teacher.' + tab]) tab = result.files['teacher.html'] ? 'html' : 'tex';
+  const c = result.coverage, list = [...c.unused.map(u => 'Not used: ' + u), ...c.partly.map(u => 'Partly used, much is missing: ' + u), ...c.unused_images.map(i => 'Image not placed: ' + i)];
+  $('cov').firstElementChild.textContent = `Coverage: ${c.total - c.unused.length} of ${c.total} source parts used`;
+  const ul = el('ul'); list.forEach(u => ul.append(el('li', u)));
+  $('cov').lastElementChild.replaceChildren(el('p', list.length ? 'Check these parts of your files:' : 'Every slide, page or section is used.'), ul, el('p', 'Based on the sources the AI listed and a word check. Check important slides yourself.', 'small'));
+  $('cov').open = list.length > 0;
+  $('warn').hidden = !result.warnings.length; $('warn').open = true; $('warn').firstElementChild.textContent = `Warnings (${result.warnings.length})`;
+  $('warn').lastElementChild.replaceChildren(...result.warnings.map(w => el('li', w)));
+  show(); $('h-pre').scrollIntoView({block: 'nearest'});
+}
+async function show() {
+  document.querySelectorAll('[role=tab]').forEach(t => { const on = t.id === 't-' + tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
+  const v = $('view'), ed = radio('edition'), name = `${ed}.${tab}`; v.setAttribute('aria-labelledby', 't-' + tab);
+  const say = (h, ...ps) => { const d = el('div', null, 'empty'); d.append(el('h2', h), ...ps.map(p => el('p', p))); v.replaceChildren(d); };
+  if (!result) return say('No notes yet', 'Add your files, choose the output, then select Generate notes. The notes appear here.');
+  buttons(ed);
+  if (result.files[name]) {
+    if (tab === 'tex') { const text = await (await fetch(link(name))).text(); if (tab === 'tex' && ed === radio('edition')) v.replaceChildren(el('pre', text)); return; }
+    const f = el('iframe'); f.title = tab === 'pdf' ? 'PDF preview' : 'HTML notes preview';
+    if (tab === 'html') f.setAttribute('sandbox', 'allow-scripts allow-modals');
+    f.src = link(name); return v.replaceChildren(f);
+  }
+  if (tab !== 'pdf') return say(`No ${tab === 'tex' ? 'LaTeX' : 'HTML'} for these notes`, 'Choose Both under Output and generate again.');
+  if (!result.files['teacher.tex']) return say('No PDF for these notes', 'The PDF is made from LaTeX. Choose LaTeX or Both under Output and generate again.');
+  say(result.compiler ? 'The PDF could not be made' : 'No LaTeX on this Mac', result.compiler ? 'See the warnings below for the LaTeX error. The HTML notes are not affected.' : 'You can still make the PDF on Overleaf:',
+    '1. Select Overleaf .zip below.', '2. On overleaf.com choose New Project, then Upload Project, and pick the zip.', '3. Select Recompile. The free plan is enough.', 'Without images, you can also paste the copied LaTeX into a blank project.');
+}
+function buttons(ed) {
+  const b = $('buttons'), a = (name, text) => { const x = el('a', text, 'btn'); x.href = link(name, 1); x.setAttribute('download', ''); x.onclick = () => step(5); return x; }, out = [];
+  if (result.files[ed + '.tex']) {
+    const c = el('button', 'Copy LaTeX');
+    c.onclick = async () => { step(5); try { await navigator.clipboard.writeText(await (await fetch(link(ed + '.tex'))).text()); c.textContent = 'Copied'; } catch { c.textContent = 'Copy failed'; } setTimeout(() => { c.textContent = 'Copy LaTeX'; }, 1500); };
+    out.push(c, a(ed + '.tex', 'Download .tex'), a(ed + '.zip', 'Overleaf .zip'));
+  }
+  if (result.files[ed + '.html']) out.push(a(ed + '.html', 'Download .html'));
+  if (result.files[ed + '.pdf']) out.push(a(ed + '.pdf', 'Download .pdf'));
+  const all = a('all', 'Download All (.zip)'); all.classList.add('main'); out.push(all); b.replaceChildren(...out);
+}
+const tabs = ['html', 'tex', 'pdf'];
+tabs.forEach((t, i) => { $('t-' + t).onclick = () => { tab = t; show(); };
+  $('t-' + t).onkeydown = e => { const d = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (d) { tab = tabs[(i + d + 3) % 3]; show(); $('t-' + tab).focus(); } }; });
+document.querySelectorAll('[name=edition]').forEach(i => i.onchange = show);
+$('theme').onclick = e => { const dark = document.documentElement.dataset.theme !== 'dark'; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; e.target.textContent = dark ? 'Light theme' : 'Dark theme'; e.target.setAttribute('aria-pressed', dark); };
+$('quit').onclick = async () => { if (busy && !confirm('Notes are still being made. Quit and stop them?')) return; try { await api('/api/quit', {method: 'POST'}); } catch {} document.body.replaceChildren(el('p', 'NRVL_NotesMaker has stopped. You can close this tab.', 'empty')); };
+step(1); show();
+</script>
+</body></html>

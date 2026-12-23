@@ -1,0 +1,10 @@
+#!/bin/bash
+# Starts run.sh, which must stay in the same folder as this app.
+folder="$(cd "$(dirname "$0")/../../.." && pwd)"
+say() { /usr/bin/osascript -e 'on run a' -e 'display alert "NRVL_NotesMaker" message (item 1 of a)' -e 'end run' "$1" >/dev/null; }
+if [ ! -x "$folder/run.sh" ]; then say "Keep this app inside its NRVL_NotesMaker folder. To open it from elsewhere, make an alias."; exit 1; fi
+mkdir -p "$folder/.work"
+log="$folder/.work/log.txt"
+"$folder/run.sh" >"$log" 2>&1
+code=$?
+if [ $code -ne 0 ] && [ $code -ne 143 ]; then say "The app could not start. $(tail -n 3 "$log")"; fi

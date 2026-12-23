@@ -1,0 +1,237 @@
+import json
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from notesmaker import extract as ex, generate as gen, pipeline, tools
+from notesmaker.inline import MathBank, clean_math
+from notesmaker.render_latex import escape, escape_code
+
+SAMPLES = Path(__file__).parent.parent / "samples"
+NASTY = "50% of $5 & #1_a {x} ~ ^ \\input{/etc/passwd} <<a>> --flag naïve Łódź α ≤ 5 x² “q” — … € 中 😀 ─ │ ﬁ \u200b"
+
+
+def read(name, tmp_path, key="f1"):
+    return ex.extract(SAMPLES / name, key, tmp_path / "images")
+
+
+# ---------- extraction ----------
+
+@pytest.mark.parametrize("name,needles", [
+    ("kmeans.pptx", ["# K-Means", "  - Each point", "| A | 1.0 | 1 |", "[[IMAGE f1img1: Bell", r"\sum_{i = 1}^{n}"]),
+    ("regression.docx", ["# Linear Regression", r"\frac{1}{n}", "58", "model.fit", "[[IMAGE f1img1"]),
+    ("regression.pdf", ["## Linear Regression", "2 58 60", "model.fit", "[[IMAGE f1img1"]),
+    ("regression.md", ["# Linear Regression", r"\frac{1}{n}", "| 2 ", "R²"]),
+    ("sampling.txt", ["SAMPLING BASICS", r"C:\data\orders_2025.csv"]),
+])
+def test_extracts_samples(name, needles, tmp_path):
+    src = read(name, tmp_path)
+    text = "\n".join(u["text"] for u in src.units)
+    for n in needles:
+        assert n in text
+    for im in src.images.values():
+        assert (tmp_path / "images" / im["file"]).stat().st_size > 0
+
+
+def test_speaker_notes_are_separate(tmp_path):
+    src = read("kmeans.pptx", tmp_path)
+    assert "PRIVATE-REMARK" in src.units[0]["notes"]
+    assert "PRIVATE-REMARK" not in "".join(u["text"] for u in src.units)
+
+
+def test_other_formats(tmp_path):
+    files = {
+        "a.csv": ("x;y\n1;2\n" + "3;4\n" * 300, "| 1 | 2 |"), "b.html": ("<h1>T</h1><script>bad()</script><p>Hi <b>all</b></p>", "# T"),
+        "c.rtf": (r"{\rtf1\ansi Hello \b bold\b0 text}", "Hello"), "d.py": ("def f():\n    return 1\n", "~~~~python"), "e.weird": ("just text", "just text"),
+        "f.ipynb": (json.dumps({"nbformat": 4, "nbformat_minor": 5, "metadata": {}, "cells": [
+            {"cell_type": "markdown", "id": "a", "metadata": {}, "source": "# Title"},
+            {"cell_type": "code", "id": "b", "metadata": {}, "source": "print(6*7)", "execution_count": 1,
+             "outputs": [{"output_type": "stream", "name": "stdout", "text": "42\n"}]}]}), "42"),
+    }
+    for name, (text, want) in files.items():
+        p = tmp_path / name
+        p.write_text(text)
+        src = ex.extract(p, "f1", tmp_path)
+        joined = "".join(u["text"] for u in src.units)
+        assert want in joined and "bad()" not in joined
+    assert "200 of 301" in ex.extract(tmp_path / "a.csv", "f1", tmp_path).warnings[0]
+
+
+def test_old_doc_converts(tmp_path):
+    src = ex.extract(Path(__file__).parent / "old.doc", "f1", tmp_path)
+    text = src.units[0]["text"]
+    assert "Linear Regression" in text and "| 58" in text and "DOC" in src.warnings[0]
+
+
+def test_bad_files_give_clear_messages(tmp_path, monkeypatch):
+    from PIL import Image
+    Image.new("RGB", (600, 800), "gray").save(tmp_path / "scan.pdf")
+    cases = {"empty.txt": (b"", "empty"), "blank.md": (b"  \n", "blank"), "bin.xlsx": (b"PK\x03\x04\0\0\0\0", "not supported"),
+             "locked.docx": (ex.OLE + b"\0" * 99, "password"), "bad.pptx": (b"nope", "damaged"), "bad.pdf": (b"%PDF-1.4 junk", "damaged"),
+             "old.ppt": (ex.OLE + b"\0" * 99, "LibreOffice"), "bad.doc": (b"hello", "not a valid DOC"), "scan.pdf": (None, "scanned")}
+    real = tools.find
+    monkeypatch.setattr(tools, "find", lambda n: None if n == "soffice" else real(n))
+    for name, (data, want) in cases.items():
+        if data is not None:
+            (tmp_path / name).write_bytes(data)
+        with pytest.raises(ex.ExtractError, match=want):
+            ex.extract(tmp_path / name, "f1", tmp_path)
+
+
+def test_encrypted_pdf(tmp_path):
+    with pytest.raises(ex.ExtractError, match="password-protected"):
+        ex.extract(Path(__file__).parent / "locked.pdf", "f1", tmp_path)
+
+
+def test_html_cannot_read_local_files(tmp_path):
+    secret = tmp_path / "secret.png"
+    secret.write_bytes(b"x")
+    p = tmp_path / "p.html"
+    p.write_text(f"<p>Hi there</p><img src='{secret}'>")
+    src = ex.extract(p, "f1", tmp_path / "im")
+    assert not src.images and src.warnings
+
+
+# ---------- escaping and math ----------
+
+def test_latex_escaping():
+    assert escape("50% & $5 #1 a_b {x}") == r"50\% \& \$5 \#1 a\_b \{x\}"
+    assert escape("\\input{x}") == r"\textbackslash{}input\{x\}"
+    assert escape("~^") == r"\textasciitilde{}\textasciicircum{}"
+    assert escape("--x") == "-{}-x"
+    lost = set()
+    assert escape("α²中", lost) == r"\ensuremath{\alpha}\textsuperscript{2}[U+4E2D]" and lost == {"中"}
+    assert escape_code("a\\b{c}%") == r"a\textbackslash{}b\{c\}%"
+
+
+def test_math_is_checked():
+    assert clean_math(r"\frac{α}{2}") == r"\frac{\alpha }{2}"
+    assert clean_math(r"a &= b \\ c &= d").startswith(r"\begin{aligned}")
+    assert clean_math(r"\text{learning_rate}") == r"\text{learning\_rate}"
+    for bad in (r"\input{x}", r"\def\a{b}", r"\write18{ls}", r"\frac{a}{b", "a % b", r"\left( x", r"\begin{tikzpicture}\end{tikzpicture}", ""):
+        assert clean_math(bad) is None, bad
+
+
+# ---------- conversion with a stand-in for the AI ----------
+
+def blocks(uid, img):
+    B = lambda t, **k: {"type": t, "origin": "source", **k}
+    return [
+        B("paragraph", text=NASTY + r" **bold \(x^2\)** *it* `a_b--c` \(\alpha\) [unclear: smudge] \(\badmacro\)"),
+        B("subheading", text="Sub & more"), B("list", ordered=True, items=["[a] one", "two"]), B("code", language="python", text=NASTY + "\n\\end{Verbatim}\n\tx = {1}"),
+        B("table", caption="T_1", header=["a", "b"], rows=[["[0, 1]", NASTY], ["*x"]]), B("equation", latex=r"\hat{y} = \sum_{i=1}^n w_i x_i"),
+        B("equation", latex=r"\input{/etc/passwd}"), B("callout", kind="caution", title="Mind & gap", text="Careful"),
+        {**B("quiz", question="Q?", options=["yes", "no"], answer="SECRET-ANSWER", explanation="SECRET-WHY"), "origin": "added"},
+    ] + ([B("image", image_id=img, caption="Curve")] if img else []) + [B("image", image_id="nope", caption="x")]
+
+
+def fake_ai(skip_last=False):
+    def call(provider, prompt, cancel, tick):
+        import re
+        ids = re.findall(r"=== UNIT (\w+) ", prompt)
+        assert "PRIVATE-REMARK" not in prompt
+        tick(1)
+        return {"title": "Test & notes_1", "sections": [{"title": f"Sec {i} & co", "source_ids": [i, "ghost"], "blocks": blocks(i, None)}
+                                                        for i in (ids[:-1] if skip_last else ids)]}
+    return call
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("b")
+    src = ex.extract(SAMPLES / "kmeans.pptx", "f1", tmp / "images")
+    return pipeline.convert([src], "both", "claude", tmp / "out", call=fake_ai(skip_last=True))
+
+
+@pytest.mark.parametrize("output,want,absent", [("latex", ".tex", ".html"), ("html", ".html", ".tex"), ("both", ".tex", None)])
+def test_output_selection(output, want, absent, tmp_path, monkeypatch):
+    monkeypatch.setattr(pipeline, "compile_pdf", lambda *a: (None, None))
+    src = read("sampling.txt", tmp_path)
+    out = Path(pipeline.convert([src], output, "claude", tmp_path / "out", call=fake_ai())["folder"])
+    kinds = {p.suffix for p in out.iterdir()}
+    assert want in kinds and (absent is None or absent not in kinds)
+    assert output != "both" or ".html" in kinds
+    with pytest.raises(KeyError):
+        pipeline.convert([src], "word", "claude", tmp_path, call=fake_ai())
+
+
+def test_editions_coverage_and_images(built):
+    d = Path(built["folder"])
+    for ext in ("tex", "html"):
+        teacher, student = (d / f"notes-teacher.{ext}").read_text(), (d / f"notes-student.{ext}").read_text()
+        assert "PRIVATE-REMARK" in teacher and "SECRET-ANSWER" in teacher and "Added" in teacher and "slide 1" in teacher
+        assert "Created by NRVL Apps" in teacher and "Created by NRVL Apps" in student
+        assert not any(s in student for s in ("PRIVATE-REMARK", "SECRET-ANSWER", "SECRET-WHY"))
+    assert built["coverage"]["unused"] == ["kmeans.pptx, slide 3"]
+    html = (d / "notes-teacher.html").read_text()
+    assert "data:image/png;base64" in html and "<math" in html and "%%" not in html.split("<main")[1]
+    assert "http://" not in html.replace("http://www.w3.org", "") and "https://" not in html
+    with zipfile.ZipFile(d / "overleaf-student.zip") as z:
+        assert set(z.namelist()) == {"notes-student.tex", "images/f1img1.png"}
+    with zipfile.ZipFile(pipeline.zip_all(d)) as z:
+        assert "notes.json" not in z.namelist() and "notes-student.html" in z.namelist()
+
+
+@pytest.mark.skipif(not tools.find("pdflatex"), reason="no pdflatex")
+def test_tex_compiles_alone_and_with_images(built, tmp_path):
+    assert "teacher.pdf" in built["files"] and "student.pdf" in built["files"], built["warnings"]
+    shutil.copy(Path(built["folder"], "notes-teacher.tex"), tmp_path)
+    res = subprocess.run([tools.find("pdflatex"), "-interaction=nonstopmode", "-halt-on-error", "notes-teacher.tex"], cwd=tmp_path, capture_output=True)
+    assert res.returncode == 0, res.stdout[-1500:]
+
+
+def test_answer_checking():
+    with pytest.raises(gen.GenerateError):
+        gen.check_answer({"title": "x", "sections": [{"title": "a", "source_ids": [], "blocks": [{"type": "script"}]}]}, set(), {})
+    _, secs = gen.check_answer({"title": "x", "sections": [{"title": "a", "source_ids": [], "blocks": [
+        {"type": "equation", "origin": "source", "latex": "\frac{1}{2} \times 3"}]}]}, set(), {})
+    assert secs[0]["blocks"][0]["latex"] == r"\frac{1}{2} \times 3"
+
+
+def test_notes_of_a_skipped_slide_reach_only_the_teacher(tmp_path):
+    src = read("kmeans.pptx", tmp_path)
+
+    def ai(provider, prompt, cancel, tick):
+        return {"title": "T", "sections": [{"title": "S", "source_ids": ["f1u2"], "blocks": [{"type": "paragraph", "origin": "source", "text": "Hi"}]}]}
+    doc = gen.generate([src], "claude", call=ai)
+    assert "PRIVATE-REMARK" in str(doc["sections"][-1]["notes"])
+    student = gen.student_edition(doc)
+    assert [s["title"] for s in student["sections"]] == ["S"] and "PRIVATE-REMARK" not in str(student)
+
+
+def test_thin_answer_is_retried_and_reported(tmp_path):
+    src = read("sampling.txt", tmp_path)
+    full, prompts = src.units[0]["text"], []
+
+    def ai(texts):
+        def call(provider, prompt, cancel, tick):
+            prompts.append(prompt)
+            return {"title": "T", "sections": [{"title": "S", "source_ids": ["f1u1"], "blocks": [{"type": "paragraph", "origin": "source", "text": texts.pop(0)}]}]}
+        return call
+    good = gen.generate([src], "claude", call=ai(["Sampling.", full]))
+    assert len(prompts) == 2 and "left out" in prompts[1] and good["coverage"]["partly"] == []
+    bad = gen.generate([src], "claude", call=ai(["Sampling.", "Nothing"]))
+    assert bad["coverage"]["partly"] == [src.units[0]["label"]]
+    assert "Partly used" in pipeline.coverage_text(bad["coverage"]) and bad["sections"][0]["blocks"][0]["text"] == "Sampling."
+
+
+def test_long_input_is_split_and_kept():
+    units = [{"id": "a", "label": "a", "text": "line\n" * 9000, "notes": ""}, {"id": "b", "label": "b", "text": "end", "notes": ""}]
+    chunks = gen.make_chunks(units)
+    assert len(chunks) > 3 and "".join(t for c in chunks for _, t in c) == "line\n" * 9000 + "end"
+
+
+def test_cancel_stops_the_ai_process(monkeypatch):
+    import threading, time
+    monkeypatch.setattr(gen, "command", lambda p, t: ["/bin/sleep", "60"])
+    stop = threading.Event()
+    threading.Timer(0.5, stop.set).start()
+    start = time.monotonic()
+    with pytest.raises(gen.Cancelled):
+        gen._call("claude", "x", stop, lambda s: None)
+    assert time.monotonic() - start < 5

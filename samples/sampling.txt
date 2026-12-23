@@ -1,0 +1,11 @@
+SAMPLING BASICS
+
+A population is every item we care about. A sample is the part we measure.
+Example: a shop has 5,000 orders. We check 200 of them. 12 are late, so the late rate is 12/200 = 6%.
+
+Simple random sampling gives every item the same chance.
+Stratified sampling splits the population into groups & samples each group.
+
+Warning: a convenience sample (only the orders nearest to hand) is often biased.
+Cost of checking one order: $2. Total cost: $400.
+File used: C:\data\orders_2025.csv   {#id ~ 50%}

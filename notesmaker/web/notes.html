@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>%%TITLE_TEXT%%</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--soft:#f3f6f6;--ink:#1c2326;--quiet:#525b66;--line:#d3dadb;--accent:#0f766e;--tint:#e8f3f1;--alert:#a3261b;
+--body:Charter,"Iowan Old Style","Source Serif 4",Georgia,serif;--ui:"Avenir Next","Segoe UI",system-ui,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+[data-theme=dark]{color-scheme:dark;--bg:#15191b;--soft:#1f2527;--ink:#e6eaea;--quiet:#a9b3b6;--line:#3a4447;--accent:#5fc9bd;--tint:#1c312f;--alert:#ff9d92}
+*{box-sizing:border-box}
+html{scroll-padding-top:4.5rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.6 var(--body);overflow-wrap:break-word}
+h1,h2,h3,summary,button,input,nav,.label,.source,.added,figcaption,th,.status{font-family:var(--ui)}
+h1{font-size:clamp(1.75rem,5vw,2.5rem);line-height:1.2;margin:0 0 .25rem;text-wrap:balance}
+h2{display:inline;font-size:1.5rem;line-height:1.3}
+h3{font-size:1.2rem;line-height:1.35;margin:2rem 0 .5rem}
+p{margin:0 0 1rem}
+a{color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:3px}
+.skip{position:absolute;left:-999px;background:var(--bg);padding:.5rem 1rem;z-index:9}.skip:focus{left:.5rem;top:.5rem}
+#bar{position:fixed;inset:0 auto auto 0;height:4px;width:0;background:var(--accent);z-index:8}
+.page{display:grid;grid-template-columns:18rem minmax(0,46rem);gap:3rem;max-width:70rem;margin:0 auto;padding:0 1.5rem}
+nav{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:2rem 0;font-size:1rem}
+nav summary{font-weight:600;cursor:pointer;padding:.5rem 0}
+nav ol{margin:0;padding-left:1.75rem}
+nav a{display:block;padding:.3rem .25rem;color:var(--ink);text-decoration:none;line-height:1.4}
+nav a:hover{text-decoration:underline}nav a[aria-current]{color:var(--accent);font-weight:600}
+main{padding:2rem 0 6rem;min-width:0}
+.tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:2rem}
+.tools input{flex:1 1 12rem;min-width:0;font-size:1rem;padding:.55rem .75rem;border:1px solid var(--quiet);border-radius:6px;background:var(--bg);color:var(--ink)}
+button{font-size:1rem;padding:.55rem .85rem;border:1px solid var(--quiet);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{background:var(--soft)}
+.status{flex-basis:100%;min-height:1.6em;color:var(--quiet);font-size:1rem}
+section{border-top:1px solid var(--line);padding:1.5rem 0}
+section>details>summary{cursor:pointer;margin-bottom:.75rem}
+footer{border-top:1px solid var(--line);padding-top:1.5rem;color:var(--quiet);font-family:var(--ui);font-size:1rem}
+.source{color:var(--quiet);font-size:1rem}
+.added{display:inline-block;font-size:.8rem;font-weight:600;line-height:1.4;padding:0 .4rem;border:1px solid var(--accent);border-radius:4px;color:var(--accent);background:var(--bg)}
+.unclear{color:var(--alert);font-weight:600}
+.callout,.quiz,.speaker{margin:1.5rem 0;padding:1rem 1.25rem;border-radius:8px;border:1px solid var(--line)}
+.callout{background:var(--tint);border-color:var(--accent)}.caution{border-width:2px}
+.speaker{background:var(--soft);border-style:dashed;border-color:var(--quiet)}
+.label{font-weight:600;margin-bottom:.4rem}
+.callout>:last-child,.quiz>:last-child,.speaker>:last-child{margin-bottom:0}
+.options{list-style:lower-alpha;padding-left:1.75rem}
+.answer summary{cursor:pointer;font-weight:600;color:var(--accent);padding:.25rem 0}
+.blank{height:6rem;border-bottom:1px solid var(--quiet)}
+code,pre{font-family:var(--mono);font-size:.92em}
+:not(pre)>code{background:var(--soft);padding:.1em .3em;border-radius:4px}
+figure{margin:1.5rem 0}
+figure img{display:block;max-width:100%;height:auto;margin:auto;background:#fff}
+figcaption{color:var(--quiet);text-align:center;margin-top:.5rem;font-size:1rem}
+.code{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.code figcaption{display:flex;justify-content:space-between;align-items:center;margin:0;padding:.25rem .25rem .25rem 1rem;background:var(--soft);border-bottom:1px solid var(--line)}
+.code pre{margin:0;padding:1rem;overflow:auto;line-height:1.5;font-size:1rem}
+.missing{padding:2rem;border:1px dashed var(--quiet);text-align:center}
+.scroll{overflow-x:auto;margin:1.5rem 0}
+table{border-collapse:collapse;min-width:min(100%,24rem)}
+caption{text-align:left;color:var(--quiet);padding-bottom:.5rem}
+th,td{text-align:left;vertical-align:top;padding:.5rem 1rem .5rem 0;border-bottom:1px solid var(--line)}
+th{border-bottom:2px solid var(--ink)}
+math{font-size:1.08em}
+.eq{padding:.5rem 0;text-align:center}
+::highlight(find){background:#ffe08a;color:#1c2326}
+@media(max-width:860px){.page{display:block;padding:0 1rem}
+nav{padding:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5;max-height:70vh;margin:0 -1rem;padding:.25rem 1rem}
+main{padding-top:1.5rem}}
+@media print{nav,.tools,#bar,.skip,.copy{display:none!important}.page{display:block;max-width:none;padding:0}body{font-size:11pt}
+:root,[data-theme=dark]{--bg:#fff;--soft:#fff;--ink:#000;--quiet:#444;--tint:#fff;--accent:#0f766e;--line:#bbb;--alert:#a3261b}
+.callout,.quiz,.speaker,figure,tr{break-inside:avoid}h2,h3{break-after:avoid}pre{white-space:pre-wrap}.scroll{overflow:visible}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to notes</a>
+<div id="bar" role="progressbar" aria-label="Reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+<div class="page">
+<nav aria-label="Contents"><details open><summary>Contents</summary><ol>%%TOC%%</ol></details></nav>
+<main id="main">
+<h1>%%TITLE%%</h1><p class="source">%%EDITION%%</p>
+<div class="tools"><input id="find" type="search" placeholder="Search these notes" aria-label="Search these notes">
+<button type="button" id="fold">Collapse all</button><button type="button" id="theme" aria-pressed="false">Dark theme</button>
+<div class="status" id="status" role="status"></div></div>
+%%BODY%%
+<footer>Created by NRVL Apps</footer>
+</main></div>
+<script>
+(() => {
+  const $ = (s, r = document) => [...r.querySelectorAll(s)], id = s => document.getElementById(s);
+  const sections = $('section'), links = $('nav a'), menu = $('nav details')[0], narrow = matchMedia('(max-width:860px)');
+  const fit = () => { menu.open = !narrow.matches; };
+  fit(); narrow.addEventListener('change', fit);
+  const scroll = () => {
+    const max = document.documentElement.scrollHeight - innerHeight, pct = max > 0 ? Math.min(100, Math.round(100 * scrollY / max)) : 100;
+    id('bar').style.width = pct + '%'; id('bar').setAttribute('aria-valuenow', pct);
+    let now = 0;
+    sections.forEach((s, i) => { if (!s.hidden && s.getBoundingClientRect().top < 140) now = i; });
+    links.forEach((a, i) => i === now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+  };
+  addEventListener('scroll', scroll, {passive: true}); addEventListener('resize', scroll); scroll();
+  links.forEach((a, i) => a.addEventListener('click', () => { $('details', sections[i])[0].open = true; if (narrow.matches) menu.open = false; }));
+  id('theme').onclick = e => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    e.target.textContent = dark ? 'Light theme' : 'Dark theme'; e.target.setAttribute('aria-pressed', dark);
+  };
+  id('fold').onclick = e => {
+    const open = e.target.textContent !== 'Collapse all';
+    $('section>details').forEach(d => { d.open = open; }); e.target.textContent = open ? 'Collapse all' : 'Expand all'; scroll();
+  };
+  id('find').oninput = e => {
+    const q = e.target.value.trim().toLowerCase(), ranges = []; let shown = 0;
+    sections.forEach((s, i) => {
+      const hit = !q || s.textContent.toLowerCase().includes(q);
+      s.hidden = links[i].parentNode.hidden = !hit; shown += hit;
+      if (!q || !hit) return;
+      s.firstElementChild.open = true;
+      const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+      for (let n; n = walk.nextNode();) for (let at = -1; (at = n.data.toLowerCase().indexOf(q, at + 1)) >= 0;) {
+        if (at + q.length > n.length) break;
+        const r = new Range(); r.setStart(n, at); r.setEnd(n, at + q.length); ranges.push(r);
+      }
+    });
+    if (window.Highlight && CSS.highlights) CSS.highlights.set('find', new Highlight(...ranges));
+    id('status').textContent = q ? (shown ? `Found in ${shown} of ${sections.length} sections` : 'No matches. Try a shorter word.') : ''; scroll();
+  };
+  $('.copy').forEach(b => b.onclick = async () => {
+    const text = b.closest('figure').querySelector('code').textContent; let ok = true;
+    try { await navigator.clipboard.writeText(text); } catch {
+      const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); ok = document.execCommand('copy'); t.remove(); b.focus();
+    }
+    b.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(() => { b.textContent = 'Copy'; }, 1500);
+  });
+  addEventListener('beforeprint', () => $('main details').forEach(d => { d.open = true; }));
+})();
+</script>
+</body></html>
