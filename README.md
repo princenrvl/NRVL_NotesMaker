@@ -4,7 +4,7 @@ Turns teaching files into polished notes: LaTeX, interactive HTML, or both. Each
 
 ## Install the Mac app
 
-For Macs with Apple Silicon (M1 or newer).
+For Macs with Apple Silicon (M1 or newer) and macOS 15 or newer.
 
 1. Open `NRVL_NotesMaker.dmg`.
 2. Drag NRVL_NotesMaker to Applications, then open it from there.
