@@ -272,7 +272,9 @@ def main():
     signal.signal(signal.SIGINT, stop)
     if WINDOW:
         def follow():
-            sys.stdin.buffer.read()  # ends when the app window is gone, even after a crash
+            # Ends when the app window is gone, even after a crash. Not sys.stdin: its lock would crash Python on Quit.
+            while os.read(0, 4096):
+                pass
             os.kill(os.getpid(), signal.SIGTERM)
         threading.Thread(target=follow, daemon=True).start()
     print("NRVL_NotesMaker is running. Use Quit in the app, or press Ctrl+C here.", file=sys.stderr)

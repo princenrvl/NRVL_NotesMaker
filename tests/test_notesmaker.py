@@ -646,3 +646,19 @@ def test_notebook_keeps_solutions_and_unsafe_code_out(tmp_path):
     exec("\n".join(c["source"] for c in teacher["cells"] if c["cell_type"] == "code"), {})
     with pytest.raises(gen.GenerateError, match="setup cell uses os"):
         pipeline.make_extra(res, "notebook", {"sections": [0], "count": 1}, call=answers(*[{**raw, "setup": "import os"}] * 2)[0])
+
+
+def test_quit_in_the_mac_app_ends_cleanly(tmp_path):
+    import os
+    import urllib.request
+    code = f"from pathlib import Path; from notesmaker import server; server.WORK = Path({str(tmp_path)!r}); server.main()"
+    proc = subprocess.Popen([sys.executable, "-c", code], cwd=Path(gen.__file__).parent.parent, env={**os.environ, "NOTESMAKER_WINDOW": "1"},
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        url = proc.stdout.readline().strip()
+        web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+        web.open(url, timeout=5).read()
+        web.open(urllib.request.Request(url.split("/?")[0] + "/api/quit", data=b""), timeout=5).read()
+        assert proc.wait(10) == 0, proc.stderr.read()  # the window is still open here, so stdin is too
+    finally:
+        proc.kill()
