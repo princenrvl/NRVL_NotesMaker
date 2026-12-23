@@ -9,6 +9,9 @@
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>launch</string>
 <key>CFBundleIconFile</key><string>icon</string>
+<key>NSDesktopFolderUsageDescription</key><string>NRVL_NotesMaker needs this folder to run and to save your notes.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>NRVL_NotesMaker needs this folder to run and to save your notes.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>NRVL_NotesMaker needs this folder to run and to save your notes.</string>
 <key>LSUIElement</key><true/>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array>

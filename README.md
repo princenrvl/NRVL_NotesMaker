@@ -12,7 +12,7 @@ The same from Terminal:
 ./run.sh
 ```
 
-Keep the app inside this folder. To open it from the Desktop or Dock, make an alias. The first time, macOS may ask to allow access to the folder.
+Keep the app inside this folder. To open it from the Desktop or Dock, make an alias. The first time, macOS may ask to allow access to the folder. Choose **Allow**.
 
 ## Setup
 
