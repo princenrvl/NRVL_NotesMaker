@@ -37,7 +37,7 @@ fieldset label{display:inline-flex;gap:.4rem;align-items:center;margin-right:1re
 .row{display:flex;flex-wrap:wrap;gap:.5rem}
 #clock,#used{margin:0 0 1rem;padding:.75rem 1rem;border:1px solid var(--line);border-radius:8px}#clock h3,#used h3{font-size:1rem;margin:0}
 #used p{margin:0}#used dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.15rem 1rem;margin:.5rem 0 0}#used dl:empty{display:none}#used dt{color:var(--quiet)}#used dd{margin:0;font-variant-numeric:tabular-nums}
-#paste{border:2px solid var(--accent);margin-bottom:1rem}#paste ol{margin:0;padding-left:1.4rem}#paste li{margin:0 0 1rem}#paste textarea{display:block;width:100%;height:9rem;margin:.5rem 0;font:1rem/1.4 var(--mono);padding:.5rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}
+#paste{border:2px solid var(--accent)}#paste[hidden]+.card{margin-top:0}#paste ol{margin:0;padding-left:1.4rem}#paste li{margin:0 0 1rem}#paste textarea{display:block;width:100%;height:9rem;margin:.5rem 0;font:1rem/1.4 var(--mono);padding:.5rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}
 #clock p{margin:0;font-variant-numeric:tabular-nums}#clock ul{margin:.5rem 0 0;padding:0;list-style:none}#clock ul:empty,#clock li:only-child{display:none}
 progress{width:100%;height:.75rem;accent-color:var(--accent);margin-top:1rem}
 .error{border:1px solid var(--alert);color:var(--alert);border-radius:6px;padding:.6rem .8rem;margin:1rem 0 0;white-space:pre-wrap}
