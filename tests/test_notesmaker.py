@@ -836,7 +836,8 @@ def test_app_reports_ai_and_file_time_apart(monkeypatch):
     assert look()["state"] == "running"
     time.sleep(.7)
     end = look()
-    assert end["state"] == "done" and .3 <= end["seconds"]["ai"] < .39 and .08 <= end["seconds"]["files"] < .2
+    # The Windows clock moves in steps of 16 ms.
+    assert end["state"] == "done" and .28 <= end["seconds"]["ai"] < .39 and .08 <= end["seconds"]["files"] < .2
     assert look()["seconds"] == end["seconds"]  # the clock stops at the end
 
 
