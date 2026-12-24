@@ -29,7 +29,7 @@ button:disabled{color:var(--quiet);border-color:var(--line);cursor:not-allowed}
 ul.files{list-style:none;margin:1rem 0 0;padding:0}.files li{padding:.6rem 0;border-top:1px solid var(--line)}
 .files strong{display:block}.bad{color:var(--alert)}
 fieldset{border:0;margin:0 0 1rem;padding:0}legend{font-weight:600;padding:0;margin-bottom:.25rem}
-fieldset label{display:inline-flex;gap:.4rem;align-items:center;margin-right:1rem;padding:.25rem 0}input[type=radio]{accent-color:var(--accent);width:1.1rem;height:1.1rem}
+fieldset label{display:inline-flex;gap:.4rem;align-items:center;margin-right:1rem;padding:.25rem 0}input[type=radio],input[type=checkbox]{accent-color:var(--accent);width:1.1rem;height:1.1rem}
 #logo img{max-height:4rem;max-width:12rem;background:#fff;display:block;margin:.5rem 0}
 .field{display:block;font-weight:600;margin:0 0 .75rem}.field input,.field select{display:block;width:100%;margin-top:.25rem;font:inherit;padding:.5rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}
 #more{margin-bottom:1rem}#more #find{margin:.75rem 0}
@@ -75,8 +75,10 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <section class="card" aria-labelledby="h-opt"><h2 id="h-opt">Options</h2>
 <fieldset><legend>Output</legend>
 <label><input type="radio" name="output" value="both" checked>Both</label><label><input type="radio" name="output" value="latex">LaTeX</label><label><input type="radio" name="output" value="html">HTML</label></fieldset>
+<fieldset><legend>Images</legend><label><input type="checkbox" id="images" aria-describedby="i-help">Add free images from the web</label>
+<p class="small" id="i-help">Only public domain and CC0 images from Wikimedia Commons, with credits on the last page. The AI picks them, which adds two short AI calls.</p></fieldset>
 <fieldset><legend>AI provider</legend>
-<label><input type="radio" name="provider" value="claude" checked>Claude</label><label><input type="radio" name="provider" value="codex">Codex</label><label><input type="radio" name="provider" value="local">Local model</label><label><input type="radio" name="provider" value="api">Free web API</label></fieldset>
+<label><input type="radio" name="provider" value="claude" checked>Claude</label><label><input type="radio" name="provider" value="codex">Codex</label><label><input type="radio" name="provider" value="copilot">GitHub Copilot</label><label><input type="radio" name="provider" value="local">Local model</label><label><input type="radio" name="provider" value="api">Free web API</label></fieldset>
 <div id="more" hidden>
 <div id="only-api"><label class="field">Service<select id="service"><option value="gemini">Google Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter (free models)</option><option value="">Other address</option></select></label>
 <label class="field" id="f-address" hidden>API address<input id="address" type="url" placeholder="https://example.com/v1" autocomplete="off" spellcheck="false"></label>
@@ -90,7 +92,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <label class="field">Your name<input id="b-teacher" maxlength="120"></label>
 <div id="logo"><div class="row"><button id="b-pick">Choose logo</button><button id="b-remove" hidden>Remove logo</button></div><img id="b-img" alt="Your logo" hidden></div>
 <input id="b-file" type="file" accept="image/png,image/jpeg" hidden>
-<p class="small" id="b-msg" role="status">Shown at the top of new notes. Saved on this Mac, not sent to the AI.</p></details>
+<p class="small" id="b-msg" role="status">Shown at the top of new notes. Saved on this computer, not sent to the AI.</p></details>
 <p class="notice" id="notice"></p>
 <div class="row"><button class="main" id="go" disabled>Generate notes</button><button id="cancel" hidden>Cancel</button></div>
 <progress id="prog" max="1" value="0" hidden aria-label="Progress"></progress><p class="small" id="msg" role="status"></p>
@@ -129,6 +131,7 @@ async function api(url, opt) {
 const NOTICE = {
   claude: 'The text of your files is sent to Anthropic. It uses your Claude sign-in and counts towards your plan.',
   codex: 'The text of your files is sent to OpenAI. It uses your ChatGPT sign-in and counts towards your plan.',
+  copilot: 'The text of your files is sent to GitHub Copilot. It uses your GitHub sign-in and counts towards your Copilot plan.',
   local: 'The text of your files stays on this computer. A local model is slower and makes more mistakes, so check the notes with care.',
   api: 'The text of your files is sent to the service you choose. Free services may use or review it: Google says it does for free Gemini use. Do not send private or student data.'};
 const KEYS = {gemini: 'aistudio.google.com', groq: 'console.groq.com', openrouter: 'openrouter.ai'};
@@ -157,16 +160,17 @@ function provider() {
 $('find').onclick = find; $('service').onchange = () => { $('key').value = ''; provider(); }; $('address').oninput = $('key').oninput = () => { search++; pickModel([]); };
 function sync() {
   const missing = tools[radio('provider')] === false, web = !$('more').hidden;
-  $('notice').textContent = NOTICE[radio('provider')] + ' Speaker notes and image files are not sent' + (radio('provider') === 'local' ? ' to the model.' : '.');
+  $('notice').textContent = NOTICE[radio('provider')] + ' Speaker notes and image files are not sent' + (radio('provider') === 'local' ? ' to the model.' : '.') + ($('images').checked ? ' Short search words about your topics are sent to Wikimedia Commons, and to Openverse when Commons is busy, to find images.' : '');
   $('go').disabled = !ready || busy || missing || (web && !$('model').value);
-  ['service', 'address', 'key', 'model', 'find'].forEach(i => { $(i).disabled = busy; });
+  ['service', 'address', 'key', 'model', 'find', 'images'].forEach(i => { $(i).disabled = busy; });
   $('cancel').hidden = !busy; $('pick').disabled = busy;
   document.querySelectorAll('[name=output],[name=provider]').forEach(i => { i.disabled = busy; });
-  if (!busy) fail(missing ? `The ${radio('provider')} command was not found on this Mac. Install it and sign in, or choose another provider.` : '');
+  if (!busy) fail(missing ? `The ${radio('provider')} command was not found on this computer. Install it and sign in, or choose another provider. The README explains how.` : '');
 }
+$('images').onchange = sync;
 document.querySelectorAll('[name=provider]').forEach(i => i.onchange = () => { provider(); sync(); });
-api('/api/status').then(t => { tools = t; if (!t.claude) document.querySelector(t.codex ? '[value=codex]' : '[value=local]').checked = true; provider(); sync();
-  if (!t.pandoc) fail('Pandoc is missing. It is needed for Word, HTML, Markdown and notebook files, and for equations. Install it with: brew install pandoc'); }).catch(e => fail(e.message));
+api('/api/status').then(t => { tools = t; if (!t.claude) document.querySelector(t.codex ? '[value=codex]' : t.copilot ? '[value=copilot]' : '[value=local]').checked = true; provider(); sync();
+  if (!t.pandoc) fail('Pandoc is missing. It is needed for Word, HTML, Markdown and notebook files, and for equations. Get it from pandoc.org/installing.html'); }).catch(e => fail(e.message));
 
 async function load(list) {
   if (busy || !list.length) return;
@@ -219,9 +223,9 @@ const ai = () => ({provider: radio('provider'), ...($('more').hidden ? {} : {ser
 const noAI = () => tools[radio('provider')] === false || (!$('more').hidden && !$('model').value);
 const panels = {sync: () => [editor, ...Object.values(makers)].forEach(p => p && p.sync()), say: m => [editor, ...Object.values(makers)].forEach(p => p && p.say(m))};
 const setDirty = on => { dirty = on; $('unsaved').hidden = !on; panels.sync(); };
-$('go').onclick = () => { if (!dirty || confirm('You have unsaved changes in the Edit tab. Make new notes and lose them?')) run('/api/generate/' + job, {output: radio('output'), ...ai()}, job); };
+$('go').onclick = () => { if (!dirty || confirm('You have unsaved changes in the Edit tab. Make new notes and lose them?')) run('/api/generate/' + job, {output: radio('output'), images: $('images').checked, ...ai()}, job); };
 const span = s => { s = Math.round(s); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
-const who = b => (b.model ? `${b.model} (${b.provider === 'local' ? 'local' : 'web API'})` : {claude: 'Claude', codex: 'Codex'}[b.provider]);
+const who = b => (b.model ? `${b.model} (${b.provider === 'local' ? 'local' : 'web API'})` : {claude: 'Claude', codex: 'Codex', copilot: 'Copilot'}[b.provider]);
 function clock(j, body) {  // the AI time includes waiting for its server, which is the part a model or API decides
   const {ai, files} = j.seconds, line = `${span(ai + files)} in total: AI ${span(ai)}, files ${span(files)}`;
   if (j.state === 'running') $('t-now').textContent = files ? `${span(ai + files)}, making the files` : `${span(ai)}, waiting for ${who(body)}`;
@@ -277,7 +281,7 @@ async function show() {
   if (tab === 'sheet') return say('No revision sheet preview for these notes', result.files['sheet.tex'] ? 'The PDF was not made. Download the .tex below and compile it on Overleaf.' : 'These notes have no formulas, definitions or key points to collect.');
   if (tab !== 'pdf') return say(`No ${tab === 'tex' ? 'LaTeX' : 'HTML'} for these notes`, 'Choose Both under Output and generate again.');
   if (!result.files['teacher.tex']) return say('No PDF for these notes', 'The PDF is made from LaTeX. Choose LaTeX or Both under Output and generate again.');
-  say(result.compiler ? 'The PDF could not be made' : 'No LaTeX on this Mac', result.compiler ? 'See the warnings below for the LaTeX error. The HTML notes are not affected.' : 'You can still make the PDF on Overleaf:',
+  say(result.compiler ? 'The PDF could not be made' : 'No LaTeX on this computer', result.compiler ? 'See the warnings below for the LaTeX error. The HTML notes are not affected.' : 'You can still make the PDF on Overleaf:',
     '1. Select Overleaf .zip below.', '2. On overleaf.com choose New Project, then Upload Project, and pick the zip.', '3. Select Recompile. The free plan is enough.', 'Without images, you can also paste the copied LaTeX into a blank project.');
 }
 function buttons(ed) {
@@ -314,7 +318,7 @@ async function makeEditor() {
     wrap.append(table); return wrap;
   };
   const fields = (o, into) => { for (const [k, v] of Object.entries(o)) {
-    if (['type', 'kind', 'origin', 'image_id', 'ordered', 'header', 'rows', 'expression', 'inputs', 'links'].includes(k)) continue;
+    if (['type', 'kind', 'origin', 'image_id', 'ordered', 'header', 'rows', 'expression', 'inputs', 'links'].includes(k) || (k === 'caption' && /^web/.test(o.image_id))) continue;
     if (typeof v === 'string') into.append(area(FIELD[k] || k, v, t => { o[k] = t; }, k === 'latex' || (o.type === 'code' && k === 'text')));
     else if (v.length && typeof v[0] === 'object') v.forEach((x, n) => { const f = el('fieldset'); f.append(el('legend', `Step ${n + 1}`)); fields(x, f); f.append(button('Delete step', () => { v.splice(v.indexOf(x), 1); f.remove(); touch(); })); into.append(f); });
     else into.append(area(FIELD[k] || k, v.map(x => String(x).replace(/\s*\n\s*/g, ' ')).join('\n'), t => { o[k] = k === 'values' ? lines(t).map(x => x === '' || isNaN(x) ? null : +x) : lines(t); }));
@@ -390,7 +394,9 @@ tabs.forEach((t, i) => { $('t-' + t).onclick = () => { tab = t; show(); };
 document.querySelectorAll('[name=edition]').forEach(i => i.onchange = show);
 $('about').onclick = () => $('info').showModal();
 $('theme').onclick = e => { const dark = document.documentElement.dataset.theme !== 'dark'; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; e.target.textContent = dark ? 'Light theme' : 'Dark theme'; e.target.setAttribute('aria-pressed', dark); };
-$('quit').onclick = async () => { if (busy && !confirm('Notes are still being made. Quit and stop them?')) return; if (!busy && dirty && !confirm('You have unsaved changes in the Edit tab. Quit and lose them?')) return; try { await api('/api/quit', {method: 'POST'}); } catch {} document.body.replaceChildren(el('p', 'NRVL_NotesMaker has stopped. You can close this tab.', 'empty')); };
+addEventListener('beforeunload', e => { if (busy || dirty) e.preventDefault(); });
+setInterval(() => fetch('/ping').catch(() => {}), 10000);  // tells the Windows app that its window is still open
+$('quit').onclick = async () => { if (busy && !confirm('Notes are still being made. Quit and stop them?')) return; if (!busy && dirty && !confirm('You have unsaved changes in the Edit tab. Quit and lose them?')) return; try { await api('/api/quit', {method: 'POST'}); } catch {} busy = dirty = false; document.body.replaceChildren(el('p', 'NRVL_NotesMaker has stopped. You can close this window.', 'empty')); };
 step(1); show();
 </script>
 </body></html>

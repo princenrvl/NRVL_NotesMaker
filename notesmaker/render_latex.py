@@ -7,6 +7,7 @@ from .animate import steps as stages
 from .explore import points
 from .generate import ANIMATE, CALLOUTS, EXPLORE, QUIZ, WORKED, box_title, new_page, reading_guide
 from .inline import parse, pieces
+from .pictures import DECLARATION, TITLE, credits
 
 _MATH = dict(zip("αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΥΦΨΩ", (
     "alpha beta gamma delta varepsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon varphi chi psi omega "
@@ -262,6 +263,8 @@ class LatexRenderer:
             return tag + self.display(b["latex"])
         if t == "image":
             im = self.doc["images"][b["image_id"]]
+            if "figure" in im:  # a free image from the web: only its number and address, the rest is on the last page
+                return rf"\noteimage{{images/{im['file']}}}{{Figure {im['figure']}: \url{{{im['credit']['url']}}}}}"
             return rf"\noteimage{{images/{im['file']}}}{{{tag}{self.inline(b['caption'] or im['alt'])}}}"
         if t == "callout":
             title = CALLOUTS[b["kind"]][0] + (": " + self.inline(box_title(b)) if box_title(b) else "")
@@ -348,5 +351,14 @@ class LatexRenderer:
             for n in s["notes"]:
                 body = "\n\n".join(escape(p, self.lost) for p in re.split(r"[\n\v]+", n["text"]) if p.strip())
                 out.append(f"\\begin{{selfcheck}}{{Speaker notes (teacher only): {escape(n['label'], self.lost)}}}\n{body}\n\\end{{selfcheck}}")
+        listed = credits(self.doc)
+        if listed:
+            def safe(text, other=""):  # a name that LaTeX cannot print would show as codes
+                lost = set()
+                shown = escape(text, lost)
+                return other if lost else shown
+            out += [rf"\clearpage\section{{{TITLE}}}", r"\begin{itemize}\raggedright",
+                    *(rf"\item \textbf{{Figure {f}.}} {safe('“' + c['title'] + '”', 'Image')} by {safe(c['creator'], 'the creator named on the page of the image')}. {c['licence']}, checked on {c['date']}. \url{{{c['url']}}}" for f, c in listed),
+                    r"\end{itemize}", safe(DECLARATION)]
         out += [r"\bigskip\begin{center}\small\textcolor{quiet}{Created by NRVL Apps}\end{center}", r"\end{document}"]
         return "\n\n".join(filter(None, out)) + "\n"

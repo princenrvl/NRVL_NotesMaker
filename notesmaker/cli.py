@@ -19,6 +19,7 @@ def main(argv=None):
     ap.add_argument("--provider", choices=PROVIDERS, default="claude", help="AI to use; file content is sent to it")
     ap.add_argument("--service", default="", help="for --provider api: gemini, groq, openrouter, or an https address. The key is read from NOTESMAKER_API_KEY")
     ap.add_argument("--model", default="", help="for --provider api or local: the model name")
+    ap.add_argument("--images", action="store_true", help="add public domain and CC0 images; search words are sent to Wikimedia Commons or Openverse")
     ap.add_argument("--out", default=".", help="folder to create the notes folder in (default: current folder)")
     args = ap.parse_args(argv)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so a stopped run also stops its AI command
@@ -39,7 +40,7 @@ def main(argv=None):
                 last[0] = part
                 print(part, flush=True)
         try:
-            result = convert(sources, args.output, args.provider, args.out, progress, brand=brand.load(), logo=brand.logo(),
+            result = convert(sources, args.output, args.provider, args.out, progress, brand=brand.load(), logo=brand.logo(), images=args.images,
                              **choose(args.provider, args.service, args.model, os.environ.get("NOTESMAKER_API_KEY", "")))
         except (GenerateError, ExtractError) as exc:
             print(f"FAILED: {exc}", file=sys.stderr)
@@ -51,7 +52,7 @@ def main(argv=None):
         print(f"WARNING: {w}")
     print(coverage_text(result["coverage"]), end="")
     if args.output != "html" and not result["compiler"]:
-        print("LaTeX not checked: no pdflatex on this Mac. Upload the Overleaf zip instead.")
+        print("LaTeX not checked: no pdflatex on this computer. Upload the Overleaf zip instead.")
     return 2 if errors else 0
 
 

@@ -15,7 +15,22 @@ Python and Pandoc are inside the app. For the PDF preview you also need `pdflate
 
 **Build the DMG yourself:** run `mac/build.sh`. It needs Xcode or its command line tools, and the setup below. The file is written to `dist/`. The app needs at least the macOS version that the Pandoc inside it needs: Pandoc from Homebrew works only on your macOS version or newer, so use the [official arm64 Pandoc](https://github.com/jgm/pandoc/releases) for a DMG that you share: `PANDOC=/path/to/pandoc mac/build.sh`.
 
+## Install the Windows app
+
+For 64-bit Windows 10 or 11.
+
+1. Open `NRVL_NotesMaker-Setup.exe`. It installs for your user only and needs no administrator password.
+2. The installer is not signed yet, so Windows may show "Windows protected your PC". Select **More info**, then **Run anyway**.
+3. Open NRVL_NotesMaker from the Start menu.
+4. [Choose an AI provider](#choose-an-ai-provider).
+
+Python and Pandoc are inside the app. Its window uses Microsoft Edge, which is part of Windows; without Edge it opens in your browser. For the PDF preview you also need `pdflatex`, for example from [MiKTeX](https://miktex.org/download). Without it, use Overleaf. Notes are saved in `Documents\NRVL_NotesMaker`. After you close the window, the app stops by itself within about 3 minutes, or at once if you use **Quit**.
+
+**Build the installer yourself:** run `win/build.ps1` on Windows. `.github/workflows/windows.yml` shows every step.
+
 ## Run from source
+
+On macOS:
 
 ```bash
 ./run.sh
@@ -42,8 +57,19 @@ You need only one of these.
 |---|---|---|---|
 | Claude | Your Claude plan | Anthropic | The `claude` command, signed in |
 | Codex | Your ChatGPT plan | OpenAI | The `codex` command, signed in |
+| GitHub Copilot | Your Copilot plan | GitHub | The `copilot` command, signed in |
 | Local model | Free | Nowhere, it stays on your computer | Ollama, LM Studio or `llama-server` |
 | Free web API | Free within the service's limits | The service you choose | An API key from Google Gemini, Groq or OpenRouter |
+
+**GitHub Copilot**
+
+The Copilot app that is part of Windows does not let other programs use it. NRVL_NotesMaker uses GitHub Copilot, which has a command for this. It works on Windows and macOS.
+
+1. You need a GitHub account with Copilot.
+2. Install the command: `winget install GitHub.Copilot` on Windows, or `brew install copilot-cli` on a Mac.
+3. Run `copilot` once in a terminal and sign in. Then open NRVL_NotesMaker again.
+
+The app starts it with no tools, so it cannot read your files or run commands. Copilot keeps its own record of each session in the `.copilot` folder of your user.
 
 **Local model with Ollama**
 
@@ -72,10 +98,11 @@ For `llama-server`, start it on port 8080 with a context length of 24576 or more
 ## Use
 
 1. **Upload:** drop files or choose them. Several files make one set of notes. Unreadable files show the reason.
-2. **Options:** choose Both, LaTeX or HTML, and the AI provider. Open **Your branding** to add your college, course, name and logo. They are saved on this Mac and are not sent to the AI.
+2. **Options:** choose Both, LaTeX or HTML, and the AI provider. Open **Your branding** to add your college, course, name and logo. They are saved on this computer and are not sent to the AI.
+   - **Add free images from the web** adds pictures from [Wikimedia Commons](https://commons.wikimedia.org). See [Free images](#free-images).
 3. **Generate:** progress shows how many parts are finished. Cancel stops the AI at once.
    - **Time taken** counts from Generate to the end, and separates the AI from making the files. It keeps your last five runs until you close the app, so you can compare models.
-   - A long file is sent in parts: up to three at the same time with Claude or Codex, two with a web API, one with a local model.
+   - A long file is sent in parts: up to three at the same time with Claude, Codex or Copilot, two with a web API, one with a local model.
    - If a run fails, or you add another file, generate again: finished parts are reused until you quit the app. If nothing changed since a finished run, you get a new version.
 4. **Preview:** switch between HTML, LaTeX and PDF, and between the teacher and student editions.
 5. **Edit** (optional): open the **Edit** tab.
@@ -134,6 +161,19 @@ Search and print show everything. In the PDF, a slider formula becomes a small t
 
 Anything the AI contributed is labelled **Added**. Unreadable source content is marked **[unclear]**. `coverage.txt` lists slides, pages or sections that the notes do not use, or use only partly. When an answer leaves out more than half of the words of any part, the app asks the AI once more.
 
+## Free images
+
+This option is off until you select it.
+
+- The app uses only images that their page on Wikimedia Commons lists as **public domain** or **CC0**, with no other restriction. It checks this for each image.
+- Each image has the caption "Figure 1", "Figure 2" and so on, with its address.
+- The last page, **Image credits**, names each image, its creator, licence and address, and states that the notes do not claim to own it.
+- The AI suggests search words and picks from the names and descriptions of what was found. It does not see the images, so check that each one fits. You can delete an image in the **Edit** tab: the numbers and credits follow.
+- Search words about your topics are sent to Wikimedia Commons, and to [Openverse](https://openverse.org) when Commons is busy. Your files are not.
+- Commons is often busy. The app waits and tries again, so images can add a minute or two.
+- Sections with solutions get no images. When no free image fits, there is none.
+- The licence is what people entered on Commons. It can be wrong, and rules differ between countries. Check it yourself before you publish or sell notes.
+
 ## Overleaf
 
 With images:
@@ -165,12 +205,12 @@ You can also run the command yourself:
 ./run.sh samples/kmeans.pptx --output both --provider claude --out ~/Desktop
 ```
 
-For a local model, use `--provider local`, and `--model NAME` if you have several. For a web API, put the key in the `NOTESMAKER_API_KEY` variable and use `--provider api --service gemini --model NAME`. The service is `gemini`, `groq`, `openrouter` or an https address.
+Add `--images` for free images. For a local model, use `--provider local`, and `--model NAME` if you have several. For a web API, put the key in the `NOTESMAKER_API_KEY` variable and use `--provider api --service gemini --model NAME`. The service is `gemini`, `groq`, `openrouter` or an https address.
 
 ## Known limits
 
 - **PPT (old PowerPoint):** needs LibreOffice. Without it, save the file as PPTX first.
-- **DOC (old Word):** converted with macOS `textutil`. Images, equations and headings may be lost.
+- **DOC (old Word):** converted with macOS `textutil`, or on Windows with LibreOffice. Images, equations and headings may be lost.
 - **PDF:** equations often come out scrambled, so some may be marked [unclear]. Multi-column pages can mix lines. Drawings that are not images are not extracted.
 - **Scanned PDFs:** need text recognition (OCR) first.
 - **PPTX:** SmartArt, scatter-chart data and WMF, EMF or SVG pictures are marked [unclear].
@@ -178,7 +218,7 @@ For a local model, use `--provider local`, and `--model NAME` if you have severa
 - **CSV:** only the first 200 rows are used.
 - **LaTeX:** Chinese, Japanese, Arabic, Indian scripts and emoji cannot be printed with pdfLaTeX here. The LaTeX shows a character code. The HTML is not affected.
 - **AI mistakes:** the source references and "Added" labels are written by the AI. Check important facts before class.
-- **Codex:** it runs read-only, but it can still read files on this Mac. Use Claude for files you do not trust; it runs with no tools.
+- **Codex:** it runs read-only, but it can still read files on this computer. Use Claude or Copilot for files you do not trust; they run with no tools.
 - **Time:** in testing, one AI call took 15 to 50 seconds on most runs, and nearly 5 minutes once. A long file needs several calls, and a few run at the same time. A call stops after 15 minutes, or after 60 minutes with a local model or web API.
 - **Smaller models:** they make more mistakes and may leave content out. The app rejects near-empty notes and flags wrong arithmetic, but it cannot find a wrong explanation.
 - **Sandboxed sessions:** the skill starts another AI command, so Claude Code or Codex may ask to run it outside the sandbox.

@@ -1,0 +1,46 @@
+# Tests the code on Windows, builds the installer, installs it and tries the installed app.
+name: Windows app
+on:
+  push:
+    branches: [windows-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "0"  # as on a normal Windows computer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Get Pandoc
+        run: |
+          curl.exe -sSLo pandoc.zip https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-windows-x86_64.zip
+          if ((Get-FileHash pandoc.zip).Hash -ne "e2a4ef90759932b574f4e4afcf624b7f8b9b14cbba8744e86266a9096d351247") { throw "Pandoc changed" }
+          Expand-Archive pandoc.zip .work/pandoc
+          $exe = (Get-ChildItem .work/pandoc -Recurse -Filter pandoc.exe).FullName
+          "PANDOC=$exe" >> $env:GITHUB_ENV
+          Split-Path $exe >> $env:GITHUB_PATH
+      - run: python -m pip install -q -r requirements.txt pytest pyinstaller
+      - name: Test
+        run: python -m pytest -q tests
+      - name: Get Inno Setup
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build
+        run: ./win/build.ps1 -Pandoc $env:PANDOC
+      - name: Install and try
+        run: |
+          Start-Process dist/NRVL_NotesMaker-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER" -Wait
+          $exe = (Get-ChildItem "$env:LOCALAPPDATA/Programs/NRVL_NotesMaker/NRVL_NotesMaker.exe").FullName
+          python win/try_installed.py $exe shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            dist/*.exe
+            shots/*.png

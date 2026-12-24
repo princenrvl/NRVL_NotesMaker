@@ -11,7 +11,7 @@ import time
 from urllib.parse import urlsplit
 
 from . import tools
-from .generate import SCHEMA, Cancelled, GenerateError
+from .generate import SCHEMA, Cancelled, GenerateError, read_json
 
 SERVICES = {
     "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -96,7 +96,7 @@ def _start_lm_studio():
     exe = tools.find("lms")
     try:
         return bool(exe) and subprocess.run([exe, "server", "start", "--port", str(urlsplit(LOCAL["LM Studio"]).port), "--bind", "127.0.0.1"],
-                                            stdin=subprocess.DEVNULL, capture_output=True, timeout=40).returncode == 0
+                                            stdin=subprocess.DEVNULL, capture_output=True, timeout=40, **tools.QUIET).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -145,10 +145,7 @@ def _notes(text, reason):
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
     if reason == "length":
         raise GenerateError(f"The model returned an incomplete answer because it ran out of space. Set its context length to {CONTEXT} or more, or choose a larger model.")
-    try:
-        return json.loads(text[text.index("{"):text.rindex("}") + 1])
-    except ValueError:
-        raise GenerateError("The model returned an incomplete answer. Try again, or choose a larger model.") from None
+    return read_json(text)
 
 
 def writer(service, model, key=""):

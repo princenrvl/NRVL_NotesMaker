@@ -10,6 +10,7 @@ from .brand import LOGO
 from .explore import points, tree
 from .generate import ANIMATE, CALLOUTS, EXPLORE, GLOSSARY, QUIZ, WORKED, box_title, new_page, reading_guide, right_option
 from .inline import parse, pieces
+from .pictures import DECLARATION, TITLE, credits
 
 TEMPLATE = Path(__file__).parent / "web" / "notes.html"
 
@@ -109,6 +110,8 @@ class HtmlRenderer:
             im = self.doc["images"][b["image_id"]]
             path = self.image_dir / im["file"]
             cap = self.inline(b["caption"] or im["alt"])
+            if "figure" in im:  # a free image from the web: only its number and address, the rest is on the last page
+                tag, cap = "", f'Figure {im["figure"]}: {self.link(im["credit"]["url"])}'
             if not path.is_file():
                 return f'<figure class="missing">Image not found: {escape(im["file"])}<figcaption>{tag}{cap}</figcaption></figure>'
             mime = "jpeg" if path.suffix == ".jpg" else "png"
@@ -125,6 +128,10 @@ class HtmlRenderer:
             answer = f'<details class="answer"><summary>Show answer</summary><p><strong>{self.inline(b["answer"])}</strong></p>{self.paras(b["explanation"])}</details>'
         pick = "" if b["answer"] is None or right is None else f' data-right="{right}"'
         return f'<aside class="quiz"{pick}><p class="label">{QUIZ} {tag}</p>{self.paras(b["question"])}{options}{answer}</aside>'
+
+    @staticmethod
+    def link(url):
+        return f'<a href="{escape(url)}" target="_blank" rel="noopener">{escape(url)}</a>'
 
     def brand(self):
         b, path = self.doc.get("brand") or {}, self.image_dir / LOGO
@@ -144,6 +151,12 @@ class HtmlRenderer:
                             + "".join(f"<p>{escape(p)}</p>" for p in re.split(r"[\n\v]+", x["text"]) if p.strip()) + "</aside>" for x in s["notes"])
             body.append(f'<section id="s{n}"{" data-words" if s["title"] == GLOSSARY else ""}><details open><summary><h2><span class="num">{n}</span>{title}</h2></summary>{src}'
                         + "\n".join(map(self.block, s["blocks"])) + notes + "</details></section>")
+        listed = credits(self.doc)
+        if listed:
+            n = len(body) + 1
+            toc.append(f'<li><a href="#s{n}">{TITLE}</a></li>')
+            rows = "".join(f'<li><strong>Figure {f}.</strong> “{escape(c["title"])}” by {escape(c["creator"])}. {escape(c["licence"])}, checked on {escape(c["date"])}. {self.link(c["url"])}</li>' for f, c in listed)
+            body.append(f'<section id="s{n}"><details open><summary><h2><span class="num">{n}</span>{TITLE}</h2></summary><ul class="credits">{rows}</ul><p>{DECLARATION}</p></details></section>')
         guide = "; ".join(f'<strong class="{k} kind">{label}</strong> is {what}' for k, label, what in reading_guide(self.doc))
         if guide:
             guide = f'<p class="guide"><strong>Colour key.</strong> {guide}. <span class="added">Added</span> marks anything that is not in the source.</p>'

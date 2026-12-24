@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import webbrowser
 from pathlib import Path
 
 from flask import Flask, abort, jsonify, make_response, redirect, request, send_file
@@ -23,8 +24,8 @@ from .pipeline import OUTPUTS, PROVIDERS, change, choose, convert, extract_all, 
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK, OUTPUT = ROOT / ".work", ROOT / "output"
-if getattr(sys, "frozen", False):  # inside the Mac app, which must not write into itself
-    WORK, OUTPUT = Path.home() / "Library/Application Support/NRVL_NotesMaker", Path.home() / "Documents/NRVL_NotesMaker"
+if getattr(sys, "frozen", False):  # the installed app must not write into itself
+    WORK, OUTPUT = tools.DATA, tools.documents() / "NRVL_NotesMaker"
 WINDOW = "NOTESMAKER_WINDOW" in os.environ  # started by the Mac app, which shows the page itself
 KEY = secrets.token_urlsafe(24)
 COOKIE = "notesmaker_key"
@@ -33,6 +34,7 @@ app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024
 jobs, lock = {}, threading.Lock()
 written = {}  # parts the AI finished, kept only while the app runs
 uploads = None  # temporary folder, set in main()
+seen = time.monotonic()  # when the page last asked for something
 
 
 @app.before_request
@@ -61,6 +63,8 @@ def too_big(_):
 
 @app.get("/ping")
 def ping():
+    global seen
+    seen = time.monotonic()
     return "nrvl-notesmaker"
 
 
@@ -95,7 +99,7 @@ def brand_logo():
 
 @app.get("/api/status")
 def status():
-    return jsonify({n: bool(tools.find(n)) for n in ("claude", "codex", "pandoc", "pdflatex")})
+    return jsonify({n: bool(tools.find(n)) for n in ("claude", "codex", "copilot", "pandoc", "pdflatex")})
 
 
 def get_job(jid):
@@ -140,7 +144,7 @@ def api_generate(jid):
     if not job["sources"]:
         return jsonify(error="None of these files can be used."), 400
     extra = chosen(data)
-    return start(job, lambda say: convert(job["sources"], output, provider, OUTPUT, say, job["cancel"], brand=brand.load(), logo=brand.logo(), written=written, **choose(provider, *extra)))
+    return start(job, lambda say: convert(job["sources"], output, provider, OUTPUT, say, job["cancel"], brand=brand.load(), logo=brand.logo(), images=data.get("images") is True, written=written, **choose(provider, *extra)))
 
 
 def chosen(data):
@@ -239,13 +243,19 @@ def api_file(jid, name):
 
 @app.post("/api/quit")
 def api_quit():
-    threading.Timer(0.3, lambda: os.kill(os.getpid(), signal.SIGTERM)).start()
+    threading.Timer(0.3, signal.raise_signal, [signal.SIGTERM]).start()
     return jsonify(ok=True)
 
 
 def open_browser(url):
     if WINDOW or os.environ.get("NOTESMAKER_NO_OPEN"):
         print(url, flush=True)
+    elif tools.WINDOWS:
+        edge = tools.find("msedge")
+        if edge:  # part of Windows; --app gives a window of its own, without tabs or an address bar
+            return subprocess.Popen([edge, f"--app={url}", f"--user-data-dir={WORK / 'window'}", "--window-size=1280,900", "--no-first-run",
+                                     "--no-default-browser-check", "--disable-background-mode", "--hide-crash-restore-bubble"])
+        webbrowser.open(url)
     else:
         subprocess.run(["/usr/bin/open", url], check=False)
 
@@ -258,7 +268,8 @@ def main():
         url = "" if WINDOW else note.read_text()
         with urllib.request.urlopen(url.split("/?")[0] + "/ping", timeout=2) as r:
             if r.read() == b"nrvl-notesmaker":
-                return open_browser(url)
+                open_browser(url)
+                return
     except (OSError, ValueError):
         pass
     uploads = tempfile.mkdtemp(prefix="uploads-", dir=WORK)
@@ -268,7 +279,11 @@ def main():
     with os.fdopen(fd, "w") as fh:
         fh.write(url)
 
+    window = None
+
     def clean():
+        if window and window.poll() is None:
+            window.terminate()
         for job in jobs.values():
             job["cancel"].set()
         shutil.rmtree(uploads, ignore_errors=True)
@@ -288,8 +303,16 @@ def main():
                 pass
             os.kill(os.getpid(), signal.SIGTERM)
         threading.Thread(target=follow, daemon=True).start()
+    window = open_browser(url)
+    if window:
+        def watch():
+            # Edge can hand its window over to another process, and it slows down a hidden page, so only a long silence means that the page is closed.
+            window.wait()
+            while time.monotonic() - seen < 150 or any(j["state"] == "running" for j in list(jobs.values())):
+                time.sleep(1)
+            signal.raise_signal(signal.SIGTERM)
+        threading.Thread(target=watch, daemon=True).start()
     print("NRVL_NotesMaker is running. Use Quit in the app, or press Ctrl+C here.", file=sys.stderr)
-    open_browser(url)
     server.serve_forever()
 
 

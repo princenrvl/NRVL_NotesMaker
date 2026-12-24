@@ -67,6 +67,7 @@ def test_other_formats(tmp_path):
     assert "200 of 301" in ex.extract(tmp_path / "a.csv", "f1", tmp_path).warnings[0]
 
 
+@pytest.mark.skipif(tools.WINDOWS and not tools.find("soffice"), reason="Windows needs LibreOffice for this")
 def test_old_doc_converts(tmp_path):
     src = ex.extract(Path(__file__).parent / "old.doc", "f1", tmp_path)
     text = src.units[0]["text"]
@@ -297,7 +298,7 @@ def test_long_input_is_split_and_kept():
 
 def test_cancel_stops_the_ai_process(monkeypatch):
     import threading, time
-    monkeypatch.setattr(gen, "command", lambda p, t, schema: ["/bin/sleep", "60"])
+    monkeypatch.setattr(gen, "command", lambda p, t, schema: [sys.executable, "-c", "import time; time.sleep(60)"])
     stop = threading.Event()
     threading.Timer(0.5, stop.set).start()
     start = time.monotonic()
@@ -413,15 +414,14 @@ def test_local_models_are_found_and_stay_local(ai_server, monkeypatch):
 
 def test_lm_studio_server_is_started_only_when_nothing_answers(ai_server, monkeypatch, tmp_path):
     from notesmaker import web_ai
-    lms, log = tmp_path / "lms", tmp_path / "log"
-    lms.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
-    lms.chmod(0o755)
-    monkeypatch.setattr(web_ai.tools, "find", lambda name: str(lms))
+    log = tmp_path / "log"
+    lms = fake_command(tmp_path, "lms", f"open({str(log)!r}, 'a').write(' '.join(sys.argv[1:]))")
+    monkeypatch.setattr(web_ai.tools, "find", lambda name: lms)
     monkeypatch.setattr(web_ai, "LOCAL", {"LM Studio": ai_server["base"]})
     assert web_ai.local_models() and not log.exists()
     monkeypatch.setattr(web_ai, "LOCAL", {"LM Studio": "http://127.0.0.1:9/v1"})
     assert web_ai.local_models() == []
-    assert log.read_text() == "server start --port 9 --bind 127.0.0.1\n"
+    assert log.read_text() == "server start --port 9 --bind 127.0.0.1"
 
 
 # ---------- study aids and branding ----------
@@ -913,3 +913,138 @@ def test_about_opens_from_the_header():
     from notesmaker import server
     page = (Path(server.__file__).parent / "web/app.html").read_text()
     assert page.index('id="about"') < page.index('id="theme"') and "<footer" not in page and 'href="https://github.com/princenrvl" target="_blank" rel="noopener"' in page
+
+
+# ---------- free images from the web ----------
+
+def commons_page(n, licence="cc0", **more):
+    info = {"License": licence, "LicenseShortName": licence.upper(), "Artist": '<figure>me</figure><a href="/x">Ann <b>B</b></a> (talk)', "ImageDescription": f"About {n} & more", "Restrictions": "", **more}
+    return {"pageid": n, "index": n, "title": f"File:Pic_{n}.svg", "imageinfo": [{"mime": "image/svg+xml", "width": 800, "thumburl": f"https://thumb.wikimedia.org/{n}.png?utm=1",
+            "extmetadata": {k: {"value": v} for k, v in info.items()}}]}
+
+
+@pytest.fixture
+def commons(monkeypatch):
+    import io
+    from PIL import Image
+    from notesmaker import pictures
+    state = {"pages": [commons_page(1), commons_page(2, "cc-by-sa-4.0"), commons_page(3, Restrictions="trademarked"), commons_page(4, "pd")], "busy": 0, "asked": []}
+
+    class Reply:
+        def __init__(self, data): self.status, self.data = 200, data
+        def read(self, most): return self.data
+
+    def fake(base, path, **kw):
+        state["asked"].append(base + path)
+        if "openverse" in base:
+            return Reply(json.dumps({"results": [{"foreign_landing_url": f"https://commons.wikimedia.org/w/index.php?curid={n}"} for n in (4, 1, 2)]}).encode())
+        if state["busy"]:
+            state["busy"] -= 1
+            return Reply(b'{"error":{"code":"cirrussearch-too-busy-error"}}')
+        if "api.php" in path:
+            return Reply(json.dumps({"query": {"pages": state["pages"]}}).encode())
+        buf = io.BytesIO()
+        Image.new("RGB", (40, 30), (int(path[1]), 0, 0)).save(buf, "PNG")
+        return Reply(buf.getvalue())
+    monkeypatch.setattr(pictures, "_open", fake)
+    get = pictures._get
+    monkeypatch.setattr(pictures, "_get", lambda base, path, check, waits=(0, 0): get(base, path, check, [0 for _ in waits]))
+    return state
+
+
+def picture_doc():
+    text = lambda t, origin="source": {"type": "paragraph", "origin": origin, "text": t}
+    section = lambda title, *blocks: {"title": title, "source_ids": [], "sources": [], "blocks": list(blocks), "notes": []}
+    return {"title": "T", "images": {}, "units": [], "warnings": [], "coverage": {"total": 0, "unused": [], "partly": [], "unused_images": []},
+            "sections": [section("Solved", text("Q"), text("A", "answer")), section("Nets", text("n")), section("Trees", text("t"))]}
+
+
+def picture_ai(picks):
+    replies = [{"searches": [{"section": i, "words": "neural net!"} for i in (1, 2, 3)]}, {"picks": picks}]
+    seen = []
+
+    def call(provider, prompt, cancel, tick, schema):
+        seen.append(prompt)
+        return replies.pop(0)
+    return call, seen
+
+
+def test_free_images_are_checked_numbered_and_credited(commons, tmp_path):
+    from notesmaker import pictures
+    commons["busy"] = 1
+    commons["pages"][3]["imageinfo"][0]["extmetadata"]["Artist"]["value"] = "Иван"
+    commons["pages"].append({**commons_page(5), "title": "File:Net-ru.svg"})
+    call, seen = picture_ai([{"section": 2, "file": 1}, {"section": 3, "file": 4}, {"section": 3, "file": 1}, {"section": 1, "file": 1}, {"section": 2, "file": 99}])
+    doc = pictures.add(picture_doc(), "claude", tmp_path / "in", lambda *a: None, None, call)
+    assert "Pic_2" not in seen[1] and "Pic_3" not in seen[1] and "Solved" not in seen[1]  # not free, a trademark, and a solution
+    assert [im["credit"]["creator"] for im in doc["images"].values()] == ["Ann B", "Иван"] and "Net-ru" not in seen[1]
+    assert [im["credit"]["licence"] for im in doc["images"].values()] == ["CC0", "Public domain"]
+    res = pipeline.build(doc, ("tex", "html"), tmp_path, tmp_path / "in")
+    for edition in pipeline.EDITIONS:
+        page, tex = (Path(res["folder"], f"notes-{edition}.{x}").read_text("utf-8") for x in ("html", "tex"))
+        assert "<figcaption>Figure 1: <a href=" in page and "Figure 2: " in page and page.rindex(pictures.TITLE) > page.index("Figure 2: ")
+        assert r"{Figure 1: \url{https://commons.wikimedia.org/?curid=1}}" in tex and tex.index(r"\section{Image credits}") > tex.index("Trees")
+        assert "Иван" in page and "by the creator named on the page of the image. Public domain" in tex and "[U+" not in tex
+        assert "No copyright infringement is intended" in page and "No copyright infringement is intended" in tex
+    doc["sections"][1]["blocks"] = [b for b in doc["sections"][1]["blocks"] if b["type"] != "image"]  # the teacher deletes figure 1
+    assert [(n, c["url"][-1]) for n, c in pictures.credits(pictures.number(doc))] == [(1, "4")]
+
+
+def test_openverse_helps_when_commons_is_busy(commons):
+    from notesmaker import pictures
+    commons["busy"], commons["pages"] = 1, commons["pages"][::3] + commons["pages"][1:2]
+    assert [p["title"] for p in pictures.search("neural net")] == ["Pic_4", "Pic_1"]  # its order, and the licence read on Commons
+    assert "pageids=4%7C1%7C2" in commons["asked"][-1]
+
+
+def test_images_never_lose_the_notes(commons, tmp_path):
+    from notesmaker import pictures
+    add = lambda call: pictures.add(picture_doc(), "claude", tmp_path, lambda *a: None, None, call)
+    commons["busy"] = 99
+    doc = add(picture_ai([])[0])
+    assert not doc["images"] and "too busy" in doc["warnings"][0] and len(doc["sections"]) == 3
+    commons["busy"], commons["pages"] = 0, []
+    assert "no public domain or CC0 image was found" in add(picture_ai([])[0])["warnings"][0]
+    assert "could not be used" in add(lambda *a: {})["warnings"][0]
+    page = HtmlRenderer(picture_doc(), MathBank(picture_doc()), "student", tmp_path).render()
+    assert pictures.TITLE not in page
+
+
+# ---------- commands on this computer ----------
+
+def fake_command(folder, name, body):
+    """A stand-in for claude or copilot: a script for sh, or a .cmd file as npm makes them on Windows."""
+    (folder / "body.py").write_text("import json, sys\nprompt = sys.stdin.buffer.read().decode('utf-8')\n" + body, encoding="utf-8")
+    path = folder / (name + (".cmd" if tools.WINDOWS else ""))
+    path.write_text(f'@"{sys.executable}" "%~dp0body.py" %*\r\n' if tools.WINDOWS else f'#!/bin/sh\nexec "{sys.executable}" "{folder}/body.py" "$@"\n')
+    path.chmod(0o755)
+    return str(path)
+
+
+def test_labelled_arrow_is_drawn():
+    doc = {"title": "", "sections": [{"title": "", "blocks": [{"type": "equation", "origin": "source", "latex": r"A \xrightarrow{\text{light}} B"}]}]}
+    assert not MathBank(doc).rejected
+
+
+def test_json_with_single_backslashes_is_read():
+    raw = 'x {"a": "\\mathrm{C} \\\\text{d} \\u00e9 \\"q\\" \\underline{u} \\( x \\)"} y'
+    assert gen.read_json(raw) == {"a": r'\mathrm{C} \text{d} é "q" \underline{u} \( x \)'}
+    with pytest.raises(gen.GenerateError, match="incomplete"):
+        gen.read_json('{"a": ')
+
+
+def test_copilot_answers_through_its_command(tmp_path, monkeypatch):
+    exe = fake_command(tmp_path, "copilot", "assert sys.argv[-2:] == ['--available-tools', 'none'], sys.argv\nassert 'é' in prompt and 'JSON Schema' in prompt\n"
+                                            "sys.stdout.buffer.write('Here: {\"title\": \"é\"}'.encode())")
+    monkeypatch.setattr(tools, "find", lambda name: exe)
+    assert gen._call("copilot", "é", None, lambda s: None) == {"title": "é"}
+    fake_command(tmp_path, "copilot", "sys.exit('Error: No authentication information found.')")
+    with pytest.raises(gen.GenerateError, match="copilot is not signed in"):
+        gen._call("copilot", "x", None, lambda s: None)
+
+
+@pytest.mark.skipif(not tools.WINDOWS, reason="only npm on Windows installs a .cmd file")
+def test_claude_from_npm_on_windows(tmp_path, monkeypatch):
+    exe = fake_command(tmp_path, "claude", "assert '--json-schema' not in sys.argv and 'JSON Schema' in prompt\nprint(json.dumps({'result': '{\"title\": \"T\"}'}))")
+    monkeypatch.setattr(tools, "find", lambda name: exe)
+    assert gen._call("claude", "x", None, lambda s: None) == {"title": "T"}

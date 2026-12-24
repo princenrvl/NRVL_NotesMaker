@@ -9,7 +9,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import edit, extras, make, tools, web_ai
+from . import edit, extras, make, pictures, tools, web_ai
 from .brand import LOGO
 from .extract import ExtractError, extract
 from .generate import GLOSSARY, OLD_GLOSSARY, GenerateError, _call, generate, student_edition
@@ -17,7 +17,7 @@ from .inline import MathBank
 from .render_html import HtmlRenderer
 from .render_latex import LatexRenderer
 
-PROVIDERS = {"claude": "claude", "codex": "codex", "local": "the local model", "api": "the web API"}  # name: how messages call it
+PROVIDERS = {"claude": "claude", "codex": "codex", "copilot": "copilot", "local": "the local model", "api": "the web API"}  # name: how messages call it
 PREVIOUS = "notes-previous.json"  # the document before the last change, for Undo
 OUTPUTS = {"latex": ("tex",), "html": ("html",), "both": ("tex", "html")}
 EDITIONS = ("teacher", "student")
@@ -47,8 +47,8 @@ def new_folder(parent, title):
 
 
 def choose(provider, service="", model="", key=""):
-    """Extra arguments for convert(): claude and codex are commands; the others answer over HTTP."""
-    if provider in ("claude", "codex"):
+    """Extra arguments for convert(): claude, codex and copilot are commands; the others answer over HTTP."""
+    if provider in ("claude", "codex", "copilot"):
         return {}
     if provider == "local":
         found = [m for m in web_ai.local_models() if model in ("", m["model"]) and service in ("", m["address"])]
@@ -58,16 +58,18 @@ def choose(provider, service="", model="", key=""):
     return {"call": web_ai.writer(service, model, key)}
 
 
-def convert(sources, output, provider, out_parent, progress=lambda message, fraction: None, cancel=None, brand=None, logo=None, **kw):
+def convert(sources, output, provider, out_parent, progress=lambda message, fraction: None, cancel=None, brand=None, logo=None, images=False, **kw):
     formats = OUTPUTS[output]
     doc = generate(sources, PROVIDERS[provider], progress, cancel, **kw)
+    if images:
+        doc = pictures.add(doc, PROVIDERS[provider], sources[0].image_dir, progress, cancel, kw.get("call", _call))
     progress("Building the files", 0.95)
     return build(doc, formats, out_parent, sources[0].image_dir, [w for s in sources for w in (f"{s.name}: {x}" for x in s.warnings)], brand, logo)
 
 
 def build(doc, formats, out_parent, image_dir, warnings=(), brand=None, logo=None):
     """Render both editions and the study aids into a new folder. Returns a summary for the GUI and the command line."""
-    doc = {**doc, "brand": {**(brand or {}), "logo": bool(logo)}, "warnings": [*warnings, *doc.get("warnings", [])]}
+    doc = {**pictures.number(doc), "brand": {**(brand or {}), "logo": bool(logo)}, "warnings": [*warnings, *doc.get("warnings", [])]}
     folder = new_folder(out_parent, doc["title"])
     warnings, files, lost = list(doc["warnings"]), {}, set()
     if doc["images"] or logo:
@@ -228,7 +230,7 @@ def compile_pdf(folder, name):
             before = kept()
             try:
                 res = subprocess.run([exe, *(["-draftmode"] if turn == 0 else []), "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", f"{name}.tex"],
-                                     cwd=tmp, env=tools.child_env(), capture_output=True, timeout=180)
+                                     cwd=tmp, env=tools.child_env(), capture_output=True, timeout=180, **tools.QUIET)
             except subprocess.TimeoutExpired:
                 return None, "it took longer than 3 minutes."
             if res.returncode:

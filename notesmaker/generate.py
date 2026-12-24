@@ -1,4 +1,4 @@
-"""Ask the local claude or codex CLI to write notes in the shared format (schema below)."""
+"""Ask the claude, codex or copilot command on this computer to write notes in the shared format (schema below)."""
 import copy
 import itertools
 import json
@@ -197,15 +197,34 @@ def rewrite_prompt(chunk, title, section, others, request):
     return _prompt(chunk) + ask + "\n"
 
 
+def _in_prompt(provider, exe):
+    """Copilot takes no schema. Claude does, but a .cmd file, which npm installs on Windows, cannot pass on text that long."""
+    return provider == "copilot" or (provider == "claude" and exe.lower().endswith((".cmd", ".bat")))
+
+
+def read_json(text):
+    r"""Read the JSON object in a model's answer, also when LaTeX such as \mathrm was written with one backslash, which JSON does not allow."""
+    try:
+        text = text[text.index("{"):text.rindex("}") + 1]
+        try:
+            return json.loads(text)
+        except ValueError:
+            return json.loads(re.sub(r'\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\', lambda m: m[0] if m[1] else r"\\", text), strict=False)
+    except ValueError:
+        raise GenerateError("The model returned an incomplete answer. Try again, or choose a larger model.") from None
+
+
 def command(provider, tmp, schema=SCHEMA):
     exe = tools.find(provider)
     if not exe:
-        raise GenerateError(f"The {provider} command was not found on this Mac. Install it and sign in, or choose another AI provider.")
+        raise GenerateError(f"The {provider} command was not found on this computer. Install it and sign in, or choose another AI provider.")
+    if provider == "copilot":  # no tools at all: it must not read files or run commands
+        return [exe, "--silent", "--no-color", "--no-custom-instructions", "--disable-builtin-mcps", "--no-ask-user", "--no-auto-update", "--available-tools", "none"]
     if provider == "claude":
         # safe-mode keeps personal hooks and plugins from changing the notes; no tools are available.
         # No settings files: a gateway or model set there can answer with placeholder text. This uses the Claude sign-in directly.
         return [exe, "-p", "--safe-mode", "--setting-sources", "", "--model", "sonnet", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
-                "--output-format", "json", "--json-schema", json.dumps(schema)]
+                "--output-format", "json", *([] if _in_prompt(provider, exe) else ["--json-schema", json.dumps(schema)])]
     Path(tmp, "schema.json").write_text(json.dumps(schema))
     return [exe, "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-s", "read-only",
             "--color", "never", "-C", tmp, "--output-schema", str(Path(tmp, "schema.json")), "-o", str(Path(tmp, "answer.json")), "-"]
@@ -214,9 +233,12 @@ def command(provider, tmp, schema=SCHEMA):
 def _call(provider, prompt, cancel, tick, schema=SCHEMA):
     with tempfile.TemporaryDirectory(prefix="notesmaker-") as tmp:
         cmd = command(provider, tmp, schema)
+        told = _in_prompt(provider, cmd[0])
+        if told:
+            prompt += "\nReply with one JSON object only, in this JSON Schema. Write each backslash inside a string as two:\n" + json.dumps(schema)
         Path(tmp, "in").write_text(prompt, encoding="utf-8")
         with open(Path(tmp, "in"), "rb") as fin, open(Path(tmp, "out"), "wb") as fout, open(Path(tmp, "err"), "wb") as ferr:
-            proc = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, cwd=tmp, env=tools.child_env(), start_new_session=True)
+            proc = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, cwd=tmp, env=tools.child_env(), start_new_session=True, **tools.QUIET)
             start = time.monotonic()
             try:
                 while proc.poll() is None:
@@ -236,9 +258,15 @@ def _call(provider, prompt, cancel, tick, schema=SCHEMA):
                 reply = json.loads(out)
             except ValueError:
                 raise GenerateError(_explain(provider, err or out)) from None
+            if told and not reply.get("is_error"):
+                return read_json(str(reply.get("result")))
             if reply.get("is_error") or not reply.get("structured_output"):
                 raise GenerateError(_explain(provider, str(reply.get("result") or reply.get("errors") or err)))
             return reply["structured_output"]
+        if provider == "copilot":
+            if proc.returncode or not out.strip():
+                raise GenerateError(_explain(provider, err + "\n" + out))
+            return read_json(out)
         answer = Path(tmp, "answer.json")
         if proc.returncode or not answer.is_file():
             raise GenerateError(_explain(provider, err + "\n" + out))
@@ -249,6 +277,10 @@ def _call(provider, prompt, cancel, tick, schema=SCHEMA):
 
 
 def _kill(proc):
+    if tools.WINDOWS:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, **tools.QUIET)
+        proc.wait(5)
+        return
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(proc.pid, sig)
@@ -263,7 +295,7 @@ def _kill(proc):
 def _explain(provider, detail):
     detail = re.sub(r"\x1b\[[0-9;]*m", "", detail or "").strip()
     low = detail.lower()
-    if any(s in low for s in ("not logged in", "/login", "401", "unauthorized", "authentication", "refresh token")):
+    if any(s in low for s in ("not logged in", "/login", "401", "unauthorized", "authentication", "refresh token", "copilot login")):
         return f"{provider} is not signed in. Open Terminal, run `{provider}`, sign in, then try again."
     if any(s in low for s in ("usage limit", "rate limit", "limit reached", "hit your limit", "429", "quota")):
         return f"{provider} says a usage limit was reached. Wait for it to reset or choose another AI provider."

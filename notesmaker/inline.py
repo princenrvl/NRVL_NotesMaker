@@ -92,6 +92,7 @@ def clean_math(tex):
     tex = re.sub(r"\\(begin|end)\{(?:align|eqnarray|flalign)\*?\}", r"\\\1{aligned}", tex)
     tex = re.sub(r"\\(begin|end)\{(?:gather|multline)\*?\}", r"\\\1{gathered}", tex)
     tex = re.sub(r"\\(begin|end)\{equation\*?\}|\\(?:label|tag\*?)\{[^{}]*\}|\\(?:nonumber|notag)\b", "", tex)
+    tex = re.sub(r"\\xrightarrow(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}", r"\\overset{\1}{\\longrightarrow}", tex)  # Pandoc cannot draw this arrow
     tex = re.sub(r"\n\s*\n", "\n", tex).strip()
     # An underscore inside \text{...} is a letter there, not a subscript.
     tex = re.sub(r"(\\(?:text|textbf|textit|textrm)\{)([^{}]*)\}", lambda m: m[1] + re.sub(r"(?<!\\)([_&#%^])", lambda c: {"^": r"\textasciicircum "}.get(c[1], "\\" + c[1]), m[2]) + "}", tex)

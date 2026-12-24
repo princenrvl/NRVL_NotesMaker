@@ -176,9 +176,9 @@ def _csv(path, src):
 def run_pandoc(args, **kw):
     exe = tools.find("pandoc")
     if not exe:
-        raise ExtractError("Pandoc is needed for this file type. Install it with: brew install pandoc")
+        raise ExtractError("Pandoc is needed for this file type. Get it from https://pandoc.org/installing.html")
     try:
-        return subprocess.run([exe, *args], capture_output=True, text=True, timeout=180, **kw)
+        return subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, **tools.QUIET, **kw)
     except subprocess.TimeoutExpired as exc:
         raise ExtractError("Reading this file took longer than 3 minutes, so it was stopped.") from exc
 
@@ -192,7 +192,7 @@ def _pandoc(path, src, fmt):
         raise ExtractError("This file contains only blank space.")
     with tempfile.TemporaryDirectory() as tmp:
         # --sandbox stops a document from pulling in other local files or web pages.
-        res = run_pandoc(["--sandbox", "-f", fmt, "-t", TO_MD, "--wrap=none", "--extract-media", tmp, str(path)])
+        res = run_pandoc(["--sandbox", "-f", fmt, "-t", TO_MD, "--wrap=none", "--extract-media", ".", str(Path(path).resolve())], cwd=tmp)
         if res.returncode:
             raise ExtractError("This file could not be read: " + (res.stderr.strip().splitlines() or ["unknown error"])[-1])
 
@@ -239,6 +239,9 @@ def _doc(path, src, head):
         return _pandoc(path, src, "rtf")
     if head != OLE:
         raise ExtractError("This is not a valid DOC file. Open it in Word or Pages and save it as DOCX.")
+    if tools.WINDOWS:  # it has no converter of its own
+        src.warn("Converted from old DOC format. Save as DOCX for best results.")
+        return _office(path, "doc", "docx", lambda out: _pandoc(out, src, "docx"), "Open the file in Word, save it as DOCX, and add that file.")
     exe = shutil.which("textutil") or "/usr/bin/textutil"
     if not os.path.exists(exe):
         raise ExtractError("DOC files need macOS textutil, which was not found. Save the file as DOCX instead.")
@@ -256,21 +259,25 @@ def _doc(path, src, head):
 # ---------- PowerPoint ----------
 
 def _ppt(path, src, head):
-    exe = tools.find("soffice")
-    if not exe:
-        raise ExtractError("Old PPT files need LibreOffice, which is not installed. "
-                           "Open the file in PowerPoint or Keynote, save it as PPTX, and add that file.")
     if head != OLE:
         raise ExtractError("This is not a valid PPT file.")
+    _office(path, "ppt", "pptx", lambda out: _pptx(out, src), "Open the file in PowerPoint or Keynote, save it as PPTX, and add that file.")
+
+
+def _office(path, old, new, read, instead):
+    """Convert an old Office file with LibreOffice and hand the result to read()."""
+    exe = tools.find("soffice")
+    if not exe:
+        raise ExtractError(f"Old {old.upper()} files need LibreOffice, which is not installed. {instead}")
     with tempfile.TemporaryDirectory() as tmp:
-        copy = Path(tmp, "deck.ppt")
+        copy = Path(tmp, f"old.{old}")
         shutil.copyfile(path, copy)
-        res = subprocess.run([exe, f"-env:UserInstallation=file://{tmp}/profile", "--headless", "--convert-to", "pptx",
-                              "--outdir", tmp, str(copy)], capture_output=True, text=True, timeout=300)
-        out = Path(tmp, "deck.pptx")
+        res = subprocess.run([exe, f"-env:UserInstallation={Path(tmp, 'profile').as_uri()}", "--headless", "--convert-to", new,
+                              "--outdir", tmp, str(copy)], capture_output=True, text=True, errors="replace", timeout=300, **tools.QUIET)
+        out = Path(tmp, f"old.{new}")
         if not out.is_file():
-            raise ExtractError("LibreOffice could not convert this PPT file. " + res.stderr.strip()[-200:])
-        _pptx(out, src)
+            raise ExtractError(f"LibreOffice could not convert this {old.upper()} file. " + res.stderr.strip()[-200:])
+        read(out)
 
 
 def _omml_to_tex(elements):

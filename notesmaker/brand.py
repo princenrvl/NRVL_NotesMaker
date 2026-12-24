@@ -4,7 +4,9 @@ from pathlib import Path
 
 from PIL import Image
 
-FOLDER = Path.home() / "Library/Application Support/NRVL_NotesMaker"
+from .tools import DATA
+
+FOLDER = DATA
 FIELDS = ("college", "course", "teacher")
 LOGO = "brand-logo.png"  # its name inside a notes folder's images
 
