@@ -16,12 +16,12 @@ import zipfile
 from pathlib import Path
 
 import pdfplumber
-from PIL import Image
+from PIL import Image, ImageOps
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.oxml.ns import qn
 
-from . import tools
+from . import ocr, tools
 
 CODE = {
     ".py": "python", ".r": "r", ".sql": "sql", ".js": "javascript", ".ts": "typescript", ".java": "java",
@@ -33,6 +33,8 @@ CODE = {
 PANDOC = {".docx": "docx", ".html": "html", ".htm": "html", ".md": "markdown", ".markdown": "markdown",
           ".ipynb": "ipynb", ".rtf": "rtf"}
 MATH_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+PHOTO = (".png", ".jpg", ".jpeg", ".heic", ".webp", ".tif", ".tiff", ".bmp")
+READ_BY_OCR = "was read from a picture. Formulas, tables and handwriting can be wrong, and drawings are missing, so check these parts."
 CSV_ROWS = 200
 OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
@@ -110,6 +112,8 @@ def extract(path, key, image_dir, name=None):
         _pandoc(path, src, PANDOC[ext])
     elif ext == ".csv":
         _csv(path, src)
+    elif ext in PHOTO:
+        _photo(path, src, ext)
     else:
         _text(path, src, CODE.get(ext))
     if not src.units:
@@ -390,21 +394,65 @@ def _pdf(path, src):
         if isinstance(exc, PDFPasswordIncorrect) or "Password" in repr(exc):
             raise ExtractError("This PDF is password-protected. Save a copy without a password and try again.") from exc
         raise ExtractError("This PDF is damaged and cannot be opened.") from exc
-    with pdf:
-        scanned = []
+    with pdf, tempfile.TemporaryDirectory(prefix="notesmaker-") as tmp:
+        texts, scanned = {}, []
         for n, page in enumerate(pdf.pages, 1):
             text = _pdf_page(page, src)
             readable = re.sub(r"\[\[IMAGE.*?\]\]", "", text).strip()
             if len(readable) < 15 and page.images:
                 scanned.append(n)
-            elif text:
-                src.add(f"page {n}", text)
+                page.to_image(resolution=200).original.save(Path(tmp, f"{n}.png"))
+            texts[n] = text
             page.close()
-        if scanned and len(scanned) == len(pdf.pages):
-            raise ExtractError("This PDF is scanned: it has pictures of pages but no readable text. "
-                               "Run text recognition (OCR) on it first, then try again.")
         if scanned:
-            src.warn("No readable text on scanned page(s) " + ", ".join(map(str, scanned)) + ". They were skipped.")
+            try:
+                texts.update(zip(scanned, ocr.read([Path(tmp, f"{n}.png") for n in scanned])))
+            except ocr.OcrError as exc:
+                if len(scanned) == len(texts):
+                    raise ExtractError(f"This PDF is scanned: it has pictures of pages but no text. {exc}") from exc
+                src.warn(f"Scanned page(s) {_pages(scanned)} were skipped. {exc}")
+                texts.update(dict.fromkeys(scanned, ""))
+            else:
+                found, empty = [n for n in scanned if texts[n].strip()], [n for n in scanned if not texts[n].strip()]
+                if not any(t.strip() for t in texts.values()):
+                    raise ExtractError("This PDF is scanned, and no text was found in its pictures.")
+                if found:
+                    src.warn(f"The text of scanned page(s) {_pages(found)} {READ_BY_OCR}")
+                if empty:
+                    src.warn(f"No text was found on scanned page(s) {_pages(empty)}. They were skipped.")
+        for n, text in texts.items():
+            src.add(f"page {n}", text)
+
+
+def _pages(numbers):
+    return ", ".join(map(str, numbers))
+
+
+def _photo(path, src, ext):
+    """A photo or a picture of a page."""
+    with tempfile.TemporaryDirectory(prefix="notesmaker-") as tmp:
+        if ext == ".heic":
+            if tools.WINDOWS:
+                raise ExtractError("HEIC photos can be read only on a Mac. Save the photo as JPG and add that file.")
+            made = Path(tmp, "photo.png")
+            subprocess.run(["/usr/bin/sips", "-s", "format", "png", str(path), "--out", str(made)], capture_output=True, timeout=60)
+            path = made if made.is_file() else path
+        page = Path(tmp, "page.png")
+        try:
+            with Image.open(path) as im:
+                im = ImageOps.exif_transpose(im)  # phones save the photo sideways with a note about its direction
+                im.thumbnail((4000, 4000))
+                im.convert("RGB").save(page)
+        except Exception as exc:  # Pillow raises many types for damaged images
+            raise ExtractError("This picture is damaged or its format is not supported. Save it as JPG or PNG.") from exc
+        try:
+            text = ocr.read([page])[0]
+        except ocr.OcrError as exc:
+            raise ExtractError(str(exc)) from exc
+    if not text.strip():
+        raise ExtractError("No text was found in this picture.")
+    src.add("photo", text)
+    src.warn("This file " + READ_BY_OCR)
 
 
 def _pdf_page(page, src):

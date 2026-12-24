@@ -25,7 +25,7 @@
     window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1280, 860)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
         backing:NSBackingStoreBuffered defer:NO];
-    window.title = @"NRVL_NotesMaker";
+    window.title = [@"NRVL_NotesMaker " stringByAppendingString:NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]];
     window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
     window.contentMinSize = NSMakeSize(375, 500);
     window.releasedWhenClosed = NO;

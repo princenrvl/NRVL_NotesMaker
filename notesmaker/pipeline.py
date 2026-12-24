@@ -126,11 +126,47 @@ def build(doc, formats, out_parent, image_dir, warnings=(), brand=None, logo=Non
             "compiler": bool(tools.find("pdflatex"))}
 
 
+def library(parent):
+    """[{name, title, made}] for each notes folder, newest first."""
+    found = []
+    for path in Path(parent).glob("*/notes.json"):
+        try:
+            title = json.loads(path.read_text("utf-8"))["title"]
+            made = re.search(r"-(\d{8}-\d{6})$", path.parent.name)
+            found.append({"name": path.parent.name, "title": str(title), "made": time.mktime(time.strptime(made[1], "%Y%m%d-%H%M%S")) if made else path.stat().st_mtime})
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # a folder that the app cannot open is not offered
+    return sorted(found, key=lambda x: x["made"], reverse=True)
+
+
+def reopen(folder):
+    """The same summary that build() gave when these notes were made."""
+    folder = Path(folder)
+    doc, files = load_notes(folder), {}
+    names = {f"{e}.{x}": f"notes-{e}.{x}" for e in EDITIONS for x in ("tex", "html", "pdf")}
+    names.update({f"{e}.zip": f"overleaf-{e}.zip" for e in EDITIONS})
+    names.update({f"{k}.{x}": f"{name}-student.{x}" for k, name in AIDS.items() for x in ("txt", "html", "tex", "pdf")})
+    for key, name in names.items():
+        if (folder / name).is_file():
+            files[key] = name
+    for key, name in MADE.items():  # the newest paper and notebook
+        numbered = [(int(m[1]), p) for p in folder.glob(name.format("*") + ".*") if (m := re.fullmatch(name.format(r"(\d+)"), p.stem))]
+        for n, p in numbered:
+            if n == max(numbered)[0]:
+                files[key + p.suffix] = p.name
+    if not any(f"teacher.{x}" in files for x in ("tex", "html")):
+        raise GenerateError("The files of these notes were moved or deleted, so they cannot be opened.")
+    return {"title": doc["title"], "folder": str(folder), "files": files, "warnings": doc["warnings"], "coverage": doc["coverage"],
+            "compiler": bool(tools.find("pdflatex")), "undo": (folder / PREVIOUS).is_file()}
+
+
 def load_notes(folder, name="notes.json"):
     try:
         doc = json.loads(Path(folder, name).read_text("utf-8"))
     except (OSError, ValueError):
         raise GenerateError("The saved notes were moved, deleted or changed outside the app, so they cannot be edited.") from None
+    doc.setdefault("units", [])  # notes made before version 2.2 do not hold their source text
+    doc.setdefault("warnings", [])
     for s in doc["sections"]:
         s["title"] = GLOSSARY if s["title"] == OLD_GLOSSARY else s["title"]
     return doc

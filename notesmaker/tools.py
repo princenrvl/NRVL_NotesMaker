@@ -1,11 +1,13 @@
 """What differs between macOS and Windows, and where external programs are. Apps opened from Finder get a tiny PATH, so check known places too."""
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 WINDOWS = os.name == "nt"
+VERSION = plistlib.loads((Path(__file__).parent.parent / "mac/Info.plist").read_bytes())["CFBundleShortVersionString"]  # the one place that holds it
 QUIET = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {}  # else each command flashes a black window
 _INSIDE = [os.path.join(sys._MEIPASS, "bin")] if getattr(sys, "frozen", False) else []  # Pandoc inside the installed app
 if WINDOWS:

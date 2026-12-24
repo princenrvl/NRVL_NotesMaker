@@ -117,12 +117,13 @@ For `llama-server`, start it on port 8080 with a context length of 24576 or more
    - A long file is sent in parts: up to three at the same time with Claude, Codex or Copilot, two with a web API, one with a local model.
    - If a run fails, or you add another file, generate again: finished parts are reused until you quit the app. If nothing changed since a finished run, you get a new version.
 4. **Preview:** switch between HTML, LaTeX and PDF, and between the teacher and student editions.
+   - **My notes**, at the top of the window, lists the notes on this computer. Open them again to preview, edit or export them.
 5. **Edit** (optional): open the **Edit** tab.
    - Fix text, tables and formulas, or delete blocks and whole sections.
    - Choose who sees a block. **Solution: hidden from students** keeps it out of every student file.
    - Select **Write this section again** to have the AI replace one section. You can say what should change. This is one more AI call.
    - **Save changes** updates every format, both editions and the study aids. **Undo last save** goes back one step.
-   - Editing works until you quit the app or make new notes.
+   - To edit these notes later, open them again with **My notes**.
 6. **Question paper** (optional): open the **Question paper** tab after you make notes.
    - Choose topics, total marks, number of questions, difficulty and time. Then select **Make question paper**.
    - You get a paper for students and a marking scheme for you, as LaTeX, PDF and HTML, in the same formats as your notes.
@@ -236,7 +237,8 @@ Add `--images` for free images. For a local model, use `--provider local`, and `
 - **PPT (old PowerPoint):** needs LibreOffice. Without it, save the file as PPTX first.
 - **DOC (old Word):** converted with macOS `textutil`, or on Windows with LibreOffice. Images, equations and headings may be lost.
 - **PDF:** equations often come out scrambled, so some may be marked [unclear]. Multi-column pages can mix lines. Drawings that are not images are not extracted.
-- **Scanned PDFs:** need text recognition (OCR) first.
+- **Scanned PDFs and photos:** the text recognition of macOS or Windows reads them on your computer. Formulas, tables and handwriting can be wrong, and drawings are not kept. HEIC photos work only on a Mac.
+- **New versions:** at the start, the app asks GitHub for the newest version number. It sends nothing about you or your files.
 - **PPTX:** SmartArt, scatter-chart data and WMF, EMF or SVG pictures are marked [unclear].
 - **Images:** the AI does not see them. It places them by position and description.
 - **CSV:** only the first 200 rows are used.

@@ -12,7 +12,7 @@ app="$build/dmg/NRVL_NotesMaker.app"
 rm -rf "$build" && mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" dist
 
 .venv/bin/pyinstaller --noconfirm --log-level ERROR --name server --distpath "$build/py" --workpath "$build/tmp" --specpath "$build" \
-  --paths "$PWD" --add-data "$PWD/notesmaker/web:notesmaker/web" --add-data "$PWD/assets/icon.svg:assets" \
+  --paths "$PWD" --add-data "$PWD/notesmaker/web:notesmaker/web" --add-data "$PWD/assets/icon.svg:assets" --add-data "$PWD/mac/Info.plist:mac" \
   --add-binary "$(readlink -f "$PANDOC"):bin" --collect-data pptx --target-arch arm64 mac/server_entry.py
 
 need=$(find "$build/py" -type f \( -name '*.so' -o -name '*.dylib' -o -perm +111 \) -exec vtool -show-build {} \; 2>/dev/null | awk '/minos/{print $2}; END{print "13.0"}' | sort -V | tail -1)

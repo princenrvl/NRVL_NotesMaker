@@ -77,6 +77,7 @@ def test_old_doc_converts(tmp_path):
 def test_bad_files_give_clear_messages(tmp_path, monkeypatch):
     from PIL import Image
     Image.new("RGB", (600, 800), "gray").save(tmp_path / "scan.pdf")
+    monkeypatch.setattr(ex.ocr, "read", lambda paths: [""] * len(paths))
     cases = {"empty.txt": (b"", "empty"), "blank.md": (b"  \n", "blank"), "bin.xlsx": (b"PK\x03\x04\0\0\0\0", "not supported"),
              "locked.docx": (ex.OLE + b"\0" * 99, "password"), "bad.pptx": (b"nope", "damaged"), "bad.pdf": (b"%PDF-1.4 junk", "damaged"),
              "old.ppt": (ex.OLE + b"\0" * 99, "LibreOffice"), "bad.doc": (b"hello", "not a valid DOC"), "scan.pdf": (None, "scanned")}
@@ -1177,3 +1178,101 @@ def test_copy_and_paste_through_the_app(tmp_path, monkeypatch):
     wait_for(lambda: look()["paste"])
     client.post("/api/cancel/" + job["job"], json={}, **at)
     assert wait_for(lambda: look()["state"] != "running" and look())["state"] == "cancelled"
+
+
+# ---------- scanned pages, photos, My notes, new version ----------
+
+def page_picture(text):
+    from PIL import Image, ImageDraw, ImageFont
+    im = Image.new("RGB", (1200, 700), "white")
+    ImageDraw.Draw(im).multiline_text((80, 80), text, fill="black", font=ImageFont.load_default(48), spacing=30)
+    return im
+
+
+WORDS = "Gradient descent\nmoves downhill step by step\nuntil the error stops falling"
+
+
+@pytest.mark.skipif(sys.platform != "darwin" and not tools.WINDOWS, reason="text recognition is part of macOS and Windows")
+def test_text_in_pictures_is_read(tmp_path):
+    page_picture(WORDS).save(tmp_path / "a.png")
+    page_picture("Second page").save(tmp_path / "b.png")
+    a, b = ex.ocr.read([tmp_path / "a.png", tmp_path / "b.png"])
+    assert "Gradient descent" in a and "step by step" in a and "Second page" in b
+
+
+def test_scanned_pages_and_photos_become_text(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(ex.ocr, "read", lambda paths: seen.append([Path(p).is_file() for p in paths]) or ["Text of the page"] * (len(paths) - 1) + ["" if len(paths) > 1 else "Text of the page"])
+    first, second = page_picture("one"), page_picture("two")
+    first.save(tmp_path / "scan.pdf", save_all=True, append_images=[second])
+    src = ex.extract(tmp_path / "scan.pdf", "f1", tmp_path)
+    assert [u["label"] for u in src.units] == ["scan.pdf, page 1"] and seen == [[True, True]]
+    assert "scanned page(s) 1 " in src.warnings[0] and "check" in src.warnings[0] and "page(s) 2" in src.warnings[1]
+    first.save(tmp_path / "board.jpg")
+    src = ex.extract(tmp_path / "board.jpg", "f1", tmp_path)
+    assert src.units[0]["text"] == "Text of the page" and "handwriting" in src.warnings[0]
+    (tmp_path / "bad.png").write_bytes(b"not a picture")
+    with pytest.raises(ex.ExtractError, match="damaged"):
+        ex.extract(tmp_path / "bad.png", "f1", tmp_path)
+
+    def broken(paths):
+        raise ex.ocr.OcrError("No recognition here.")
+    monkeypatch.setattr(ex.ocr, "read", broken)
+    for name in ("scan.pdf", "board.jpg"):
+        with pytest.raises(ex.ExtractError, match="No recognition here"):
+            ex.extract(tmp_path / name, "f1", tmp_path)
+
+
+def app_client(server):
+    client = server.app.test_client()
+    client.set_cookie(server.COOKIE, server.KEY, domain="127.0.0.1")
+    return client, {"base_url": "http://127.0.0.1"}
+
+
+def test_earlier_notes_open_again(tmp_path, monkeypatch):
+    from notesmaker import server
+    res, _ = finished(tmp_path)
+    out = Path(res["folder"]).parent
+    monkeypatch.setattr(server, "OUTPUT", out)
+    (out / "broken").mkdir()
+    (out / "broken" / "notes.json").write_text("{")
+    for n in (2, 10):
+        (Path(res["folder"]) / f"question-paper-{n}-student.html").write_text("x")
+    old = Path(res["folder"], "notes.json")
+    doc = json.loads(old.read_text("utf-8"))
+    client, at = app_client(server)
+    [note] = client.get("/api/library", **at).get_json()["notes"]
+    assert note["title"] == res["title"]
+    new = client.post("/api/open", json={"name": note["name"]}, **at).get_json()
+    assert new["files"] == {**res["files"], "paper-student.html": "question-paper-10-student.html"}
+    assert new["coverage"] == res["coverage"] and not new["undo"]
+    assert client.get(f"/file/{new['job']}/teacher.html", **at).status_code == 200
+    saved = client.get("/api/notes/" + new["job"], **at).get_json()
+    assert pipeline.change(new, "save", {"title": "Changed later", "sections": saved["sections"]})["title"] == "Changed later"
+    for name in ("../out", "broken", str(tmp_path), "", None):
+        assert client.post("/api/open", json={"name": name}, **at).status_code == 404
+    # notes made before version 2.2
+    for key in ("units", "brand"):
+        doc.pop(key, None)
+    for s in doc["sections"]:
+        s.pop("source_ids", None)
+    old.write_text(json.dumps(doc), "utf-8")
+    assert client.post("/api/open", json={"name": note["name"]}, **at).status_code == 200
+    Path(res["folder"], "notes-teacher.html").unlink()
+    assert client.post("/api/open", json={"name": note["name"]}, **at).status_code == 400
+
+
+def test_version_is_shown_and_newer_ones_are_announced(monkeypatch):
+    from notesmaker import server
+    client, at = app_client(server)
+    page = client.get("/", **at).get_data(as_text=True)
+    assert f"<title>NRVL_NotesMaker {tools.VERSION}</title>" in page and f"Version {tools.VERSION}<" in page and "@VERSION@" not in page
+
+    class Reply(io.BytesIO):
+        status = 200
+    for tag, newer in (("v99.0", True), ("v2.10", True), (f"v{tools.VERSION}", False), ("v1.9.9", False)):
+        monkeypatch.setattr(server.web_ai, "_open", lambda *a, tag=tag, **k: Reply(json.dumps({"tag_name": tag}).encode()))
+        assert client.get("/api/update", **at).get_json()["newer"] is newer, tag
+    for bad in (b"{}", b"[]", b'{"tag_name": "latest"}', b"<html>"):
+        monkeypatch.setattr(server.web_ai, "_open", lambda *a, bad=bad, **k: Reply(bad))
+        assert client.get("/api/update", **at).status_code == 503

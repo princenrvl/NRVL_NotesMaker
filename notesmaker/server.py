@@ -1,7 +1,10 @@
 """Local GUI server. Listens on 127.0.0.1 only and needs the per-launch key in the opening address."""
 import atexit
 import hmac
+import json
+import http.client
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -20,7 +23,7 @@ from werkzeug.serving import make_server
 from . import brand, paste, tools, web_ai
 from .extract import ExtractError
 from .generate import Cancelled, GenerateError, make_chunks
-from .pipeline import OUTPUTS, PROVIDERS, change, choose, convert, extract_all, load_notes, make_extra, zip_all
+from .pipeline import OUTPUTS, PROVIDERS, change, choose, convert, extract_all, library, load_notes, make_extra, reopen, zip_all
 from .usage import Usage
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,6 +33,7 @@ if getattr(sys, "frozen", False):  # the installed app must not write into itsel
 WINDOW = "NOTESMAKER_WINDOW" in os.environ  # started by the Mac app, which shows the page itself
 KEY = secrets.token_urlsafe(24)
 COOKIE = "notesmaker_key"
+RELEASES = "https://github.com/princenrvl/NRVL_NotesMaker/releases/latest"
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024
 jobs, lock = {}, threading.Lock()
@@ -75,7 +79,7 @@ def home():
         res = make_response(redirect("/"))
         res.set_cookie(COOKIE, KEY, httponly=True, samesite="Strict")
         return res
-    return send_file(Path(__file__).parent / "web" / "app.html")
+    return (Path(__file__).parent / "web" / "app.html").read_text("utf-8").replace("@VERSION@", tools.VERSION)
 
 
 @app.get("/icon.svg")
@@ -103,6 +107,41 @@ def status():
     return jsonify({n: bool(tools.find(n)) for n in ("claude", "codex", "copilot", "pandoc", "pdflatex")})
 
 
+@app.get("/api/update")
+def api_update():
+    """Ask GitHub for the newest version. Only the request itself is sent."""
+    try:
+        res = web_ai._open("https://api.github.com", "/repos/princenrvl/NRVL_NotesMaker/releases/latest")
+        latest = json.loads(res.read(1_000_000))["tag_name"].removeprefix("v") if res.status == 200 else ""
+        number = lambda v: [int(n) for n in re.fullmatch(r"\d+(?:\.\d+)*", v)[0].split(".")]
+        return jsonify(latest=latest, newer=number(latest) > number(tools.VERSION), url=RELEASES)
+    except (GenerateError, OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+        return jsonify(error="Could not check for a new version."), 503
+
+
+@app.get("/api/library")
+def api_library():
+    return jsonify(notes=library(OUTPUT), folder=str(OUTPUT))
+
+
+@app.post("/api/open")
+def api_open():
+    name = str(request.get_json(force=True).get("name"))
+    if name not in [n["name"] for n in library(OUTPUT)]:  # only a folder from the list, never a path
+        return jsonify(error="These notes were moved or deleted."), 404
+    try:
+        result = reopen(OUTPUT / name)
+    except (GenerateError, KeyError, TypeError) as exc:
+        return jsonify(error=str(exc) if isinstance(exc, GenerateError) else "These notes were changed outside the app, so they cannot be opened."), 400
+    jid = secrets.token_hex(8)
+    jobs[jid] = new_job([], result)
+    return jsonify(**result, job=jid)
+
+
+def new_job(sources, result=None):
+    return {"sources": sources, "state": "ready", "message": "", "fraction": 0, "cancel": threading.Event(), "result": result, "began": None, "built": None, "ended": None, "usage": Usage(), "desk": None}
+
+
 def get_job(jid):
     return jobs.get(jid) or abort(404)
 
@@ -120,7 +159,7 @@ def api_extract():
     if not files:
         return jsonify(error="Choose at least one file."), 400
     sources, errors = extract_all(files, folder / "images")
-    jobs[jid] = {"sources": sources, "state": "ready", "message": "", "fraction": 0, "cancel": threading.Event(), "result": None, "began": None, "built": None, "ended": None, "usage": Usage(), "desk": None}
+    jobs[jid] = new_job(sources)
     return jsonify(job=jid, errors=errors, calls=len(make_chunks(units := [u for s in sources for u in s.units])), pastes=len(make_chunks(units, paste.ROOM)), files=[
         {"name": s.name, "parts": len(s.units), "images": len(s.images), "notes": sum(bool(u["notes"]) for u in s.units), "warnings": s.warnings} for s in sources])
 

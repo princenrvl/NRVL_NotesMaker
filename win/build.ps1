@@ -8,7 +8,7 @@ $version = [regex]::Match((Get-Content mac/Info.plist -Raw), "ShortVersionString
 if (Test-Path .work/build) { Remove-Item .work/build -Recurse -Force }
 python -m PyInstaller --noconfirm --log-level ERROR --windowed --name NRVL_NotesMaker --icon "$root/assets/icon.ico" `
   --distpath .work/build/py --workpath .work/build/tmp --specpath .work/build --paths $root `
-  --add-data "$root/notesmaker/web;notesmaker/web" --add-data "$root/assets/icon.svg;assets" `
+  --add-data "$root/notesmaker/web;notesmaker/web" --add-data "$root/assets/icon.svg;assets" --add-data "$root/mac/Info.plist;mac" `
   --add-binary "$((Resolve-Path $Pandoc).Path);bin" --collect-data pptx mac/server_entry.py
 if ($LASTEXITCODE) { throw "PyInstaller failed" }
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
