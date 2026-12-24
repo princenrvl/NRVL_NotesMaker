@@ -7,9 +7,10 @@ import tempfile
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
-from . import edit, extras, make, pictures, tools, web_ai
+from . import edit, extras, make, paste, pictures, tools, web_ai
 from .brand import LOGO
 from .extract import ExtractError, extract
 from .generate import GLOSSARY, OLD_GLOSSARY, GenerateError, _call, generate, student_edition
@@ -17,7 +18,7 @@ from .inline import MathBank
 from .render_html import HtmlRenderer
 from .render_latex import LatexRenderer
 
-PROVIDERS = {"claude": "claude", "codex": "codex", "copilot": "copilot", "local": "the local model", "api": "the web API"}  # name: how messages call it
+PROVIDERS = {"claude": "claude", "codex": "codex", "copilot": "copilot", "paste": paste.NAME, "local": "the local model", "api": "the web API"}  # name: how messages call it
 PREVIOUS = "notes-previous.json"  # the document before the last change, for Undo
 OUTPUTS = {"latex": ("tex",), "html": ("html",), "both": ("tex", "html")}
 EDITIONS = ("teacher", "student")
@@ -46,16 +47,16 @@ def new_folder(parent, title):
     return folder
 
 
-def choose(provider, service="", model="", key=""):
-    """Extra arguments for convert(): claude, codex and copilot are commands; the others answer over HTTP."""
+def choose(provider, service="", model="", key="", note=None):
+    """Extra arguments for convert(): claude, codex and copilot are commands; local and api answer over HTTP. note() gets what each call used."""
     if provider in ("claude", "codex", "copilot"):
-        return {}
+        return {"call": partial(_call, note=note)}
     if provider == "local":
         found = [m for m in web_ai.local_models() if model in ("", m["model"]) and service in ("", m["address"])]
         if not found:
             raise GenerateError(web_ai.NO_LOCAL)
         service, model = found[0]["address"], found[0]["model"]
-    return {"call": web_ai.writer(service, model, key)}
+    return {"call": web_ai.writer(service, model, key, note)}
 
 
 def convert(sources, output, provider, out_parent, progress=lambda message, fraction: None, cancel=None, brand=None, logo=None, images=False, **kw):

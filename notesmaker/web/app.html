@@ -35,7 +35,10 @@ fieldset label{display:inline-flex;gap:.4rem;align-items:center;margin-right:1re
 #more{margin-bottom:1rem}#more #find{margin:.75rem 0}
 .notice{background:var(--tint);border-radius:6px;padding:.6rem .8rem;margin:0 0 1rem}
 .row{display:flex;flex-wrap:wrap;gap:.5rem}
-#clock{margin:0 0 1rem;padding:.75rem 1rem;border:1px solid var(--line);border-radius:8px}#clock h3{font-size:1rem;margin:0}#clock p{margin:0;font-variant-numeric:tabular-nums}#clock ul{margin:.5rem 0 0;padding:0;list-style:none}#clock ul:empty,#clock li:only-child{display:none}
+#clock,#used{margin:0 0 1rem;padding:.75rem 1rem;border:1px solid var(--line);border-radius:8px}#clock h3,#used h3{font-size:1rem;margin:0}
+#used p{margin:0}#used dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.15rem 1rem;margin:.5rem 0 0}#used dl:empty{display:none}#used dt{color:var(--quiet)}#used dd{margin:0;font-variant-numeric:tabular-nums}
+#paste{border:2px solid var(--accent);margin-bottom:1rem}#paste ol{margin:0;padding-left:1.4rem}#paste li{margin:0 0 1rem}#paste textarea{display:block;width:100%;height:9rem;margin:.5rem 0;font:1rem/1.4 var(--mono);padding:.5rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}
+#clock p{margin:0;font-variant-numeric:tabular-nums}#clock ul{margin:.5rem 0 0;padding:0;list-style:none}#clock ul:empty,#clock li:only-child{display:none}
 progress{width:100%;height:.75rem;accent-color:var(--accent);margin-top:1rem}
 .error{border:1px solid var(--alert);color:var(--alert);border-radius:6px;padding:.6rem .8rem;margin:1rem 0 0;white-space:pre-wrap}
 .bar{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between;margin-bottom:1rem}
@@ -78,7 +81,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <fieldset><legend>Images</legend><label><input type="checkbox" id="images" aria-describedby="i-help">Add free images from the web</label>
 <p class="small" id="i-help">Only public domain and CC0 images from Wikimedia Commons, with credits on the last page. The AI picks them, which adds two short AI calls.</p></fieldset>
 <fieldset><legend>AI provider</legend>
-<label><input type="radio" name="provider" value="claude" checked>Claude</label><label><input type="radio" name="provider" value="codex">Codex</label><label><input type="radio" name="provider" value="copilot">GitHub Copilot</label><label><input type="radio" name="provider" value="local">Local model</label><label><input type="radio" name="provider" value="api">Free web API</label></fieldset>
+<label><input type="radio" name="provider" value="claude" checked>Claude</label><label><input type="radio" name="provider" value="codex">Codex</label><label><input type="radio" name="provider" value="copilot">GitHub Copilot</label><label><input type="radio" name="provider" value="paste">Copilot app (copy and paste)</label><label><input type="radio" name="provider" value="local">Local model</label><label><input type="radio" name="provider" value="api">Free web API</label></fieldset>
 <div id="more" hidden>
 <div id="only-api"><label class="field">Service<select id="service"><option value="gemini">Google Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter (free models)</option><option value="">Other address</option></select></label>
 <label class="field" id="f-address" hidden>API address<input id="address" type="url" placeholder="https://example.com/v1" autocomplete="off" spellcheck="false"></label>
@@ -86,6 +89,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <p class="small" id="keyhelp"><span id="getkey"></span> The key stays in this page until you close or reload it. The app never saves it.</p></div>
 <button id="find">Find models</button><label class="field" id="f-model" hidden>Model<select id="model"></select></label><p class="small" id="found" role="status"></p></div>
 <div id="clock"><h3>Time taken</h3><p id="t-now">Starts when you select Generate notes.</p><ul class="small" id="t-old"></ul></div>
+<div id="used"><h3>AI used</h3><p id="u-now">Shown after the first AI answer.</p><dl id="u-list"></dl></div>
 <details id="brand" style="margin:0 0 1rem"><summary>Your branding (optional)</summary>
 <label class="field" style="margin-top:.75rem">College or school<input id="b-college" maxlength="120"></label>
 <label class="field">Course<input id="b-course" maxlength="120" placeholder="DS101 Machine Learning"></label>
@@ -98,6 +102,8 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <progress id="prog" max="1" value="0" hidden aria-label="Progress"></progress><p class="small" id="msg" role="status"></p>
 <div class="error" id="err" role="alert" hidden></div></section>
 </div>
+<div>
+<section class="card" id="paste" aria-labelledby="h-paste" hidden></section>
 <section class="card" aria-labelledby="h-pre"><h2 id="h-pre">Preview</h2>
 <div class="bar">
 <div role="tablist" aria-label="Preview type"><button role="tab" id="t-html" aria-controls="view" aria-selected="true">HTML</button><button role="tab" id="t-tex" aria-controls="view" aria-selected="false" tabindex="-1">LaTeX</button><button role="tab" id="t-pdf" aria-controls="view" aria-selected="false" tabindex="-1">PDF</button><button role="tab" id="t-cards" aria-controls="view" aria-selected="false" tabindex="-1">Flashcards</button><button role="tab" id="t-practice" aria-controls="view" aria-selected="false" tabindex="-1">Quiz</button><button role="tab" id="t-sheet" aria-controls="view" aria-selected="false" tabindex="-1">Revision sheet</button><button role="tab" id="t-edit" aria-controls="view" aria-selected="false" tabindex="-1">Edit</button><button role="tab" id="t-paper" aria-controls="view" aria-selected="false" tabindex="-1">Question paper</button><button role="tab" id="t-notebook" aria-controls="view" aria-selected="false" tabindex="-1">Notebook</button></div>
@@ -111,6 +117,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <p class="small">The student edition leaves out speaker notes, quiz answers and solutions to questions in your files. Everything is also saved in <span id="where"></span></p>
 <details id="cov"><summary></summary><div></div></details>
 <details id="warn"><summary></summary><ul></ul></details></div></section>
+</div>
 </main>
 <dialog id="info" aria-labelledby="h-about"><img src="/icon.svg" alt="" width="64" height="64"><h2 id="h-about">NRVL_NotesMaker</h2>
 <p><strong>An NRVL Apps Product.</strong><br>Created by NRVL in NRVL Labs.</p>
@@ -118,7 +125,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <p class="small">Open source under the MIT License.</p><form method="dialog"><button class="main">Close</button></form></dialog>
 <script>
 const $ = id => document.getElementById(id), radio = n => document.querySelector(`input[name=${n}]:checked`).value;
-let tools = {}, job = null, ready = false, busy = false, result = null, tab = 'html', picked = [], dirty = false, editor = null, makers = {};
+let tools = {}, job = null, rounds = null, ready = false, busy = false, result = null, tab = 'html', picked = [], dirty = false, editor = null, makers = {};
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const step = n => [...$('steps').children].forEach((li, i) => i === n - 1 ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current'));
 const fail = m => { $('err').textContent = m || ''; $('err').hidden = !m; };
@@ -132,6 +139,7 @@ const NOTICE = {
   claude: 'The text of your files is sent to Anthropic. It uses your Claude sign-in and counts towards your plan.',
   codex: 'The text of your files is sent to OpenAI. It uses your ChatGPT sign-in and counts towards your plan.',
   copilot: 'The text of your files is sent to GitHub Copilot. It uses your GitHub sign-in and counts towards your Copilot plan.',
+  paste: 'You copy the text of your files into Microsoft Copilot yourself, so it is sent to Microsoft. This app needs no sign-in or key for it. Long files need several rounds.',
   local: 'The text of your files stays on this computer. A local model is slower and makes more mistakes, so check the notes with care.',
   api: 'The text of your files is sent to the service you choose. Free services may use or review it: Google says it does for free Gemini use. Do not send private or student data.'};
 const KEYS = {gemini: 'aistudio.google.com', groq: 'console.groq.com', openrouter: 'openrouter.ai'};
@@ -161,6 +169,10 @@ $('find').onclick = find; $('service').onchange = () => { $('key').value = ''; p
 function sync() {
   const missing = tools[radio('provider')] === false, web = !$('more').hidden;
   $('notice').textContent = NOTICE[radio('provider')] + ' Speaker notes and image files are not sent' + (radio('provider') === 'local' ? ' to the model.' : '.') + ($('images').checked ? ' Short search words about your topics are sent to Wikimedia Commons, and to Openverse when Commons is busy, to find images.' : '');
+  if (rounds && ready) {
+    const by = radio('provider') === 'paste', n = by ? rounds.pastes : rounds.calls;
+    $('reading').textContent = `This needs at least ${n} ${by ? 'copy and paste round' : 'AI call'}${n === 1 ? '' : 's'}.`;
+  }
   $('go').disabled = !ready || busy || missing || (web && !$('model').value);
   ['service', 'address', 'key', 'model', 'find', 'images'].forEach(i => { $(i).disabled = busy; });
   $('cancel').hidden = !busy; $('pick').disabled = busy;
@@ -195,7 +207,7 @@ async function read() {
     d.files.forEach(f => row(f.name, `Ready: ${f.parts} part${f.parts === 1 ? '' : 's'}` + (f.images ? `, ${f.images} image${f.images === 1 ? '' : 's'}` : '') + (f.notes ? `, speaker notes on ${f.notes}` : ''), false, f.warnings));
     d.errors.forEach(e => row(e.name, e.message, true));
     job = d.job; ready = d.calls > 0;
-    $('reading').textContent = ready ? `This needs at least ${d.calls} AI call${d.calls === 1 ? '' : 's'}.` : 'None of these files can be used.';
+    rounds = d; $('reading').textContent = ready ? '' : 'None of these files can be used.';
     step(ready ? 2 : 1); sync();
   } catch (e) { if (mine === turn) { $('reading').textContent = ''; fail(e.message); } }
 }
@@ -225,12 +237,54 @@ const panels = {sync: () => [editor, ...Object.values(makers)].forEach(p => p &&
 const setDirty = on => { dirty = on; $('unsaved').hidden = !on; panels.sync(); };
 $('go').onclick = () => { if (!dirty || confirm('You have unsaved changes in the Edit tab. Make new notes and lose them?')) run('/api/generate/' + job, {output: radio('output'), images: $('images').checked, ...ai()}, job); };
 const span = s => { s = Math.round(s); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
-const who = b => (b.model ? `${b.model} (${b.provider === 'local' ? 'local' : 'web API'})` : {claude: 'Claude', codex: 'Codex', copilot: 'Copilot'}[b.provider]);
+const who = b => (b.model ? `${b.model} (${b.provider === 'local' ? 'local' : 'web API'})` : {claude: 'Claude', codex: 'Codex', copilot: 'GitHub Copilot', paste: 'the Copilot app'}[b.provider]);
 function clock(j, body) {  // the AI time includes waiting for its server, which is the part a model or API decides
   const {ai, files} = j.seconds, line = `${span(ai + files)} in total: AI ${span(ai)}, files ${span(files)}`;
   if (j.state === 'running') $('t-now').textContent = files ? `${span(ai + files)}, making the files` : `${span(ai)}, waiting for ${who(body)}`;
   else { const end = {done: '', error: ' Stopped by an error.', cancelled: ' Cancelled.'}[j.state]; $('t-now').textContent = `${line}.${end}`;
-    if (j.state === 'done') { $('t-old').prepend(el('li', `${who(body)}: ${line}`)); while ($('t-old').children.length > 5) $('t-old').lastChild.remove(); } }
+    if (j.state === 'done') { $('t-old').prepend(el('li', `${who(body)}: ${line}${j.usage.input == null ? '' : `, ${tokens(j.usage)}`}`)); while ($('t-old').children.length > 5) $('t-old').lastChild.remove(); } }
+}
+const count = n => Math.round(n).toLocaleString('en'), tokens = u => `${u.estimated ? 'about ' : ''}${count(u.input)} tokens in, ${count(u.output || 0)} out`;
+function used(u, provider) {
+  $('u-now').hidden = u.calls > 0;
+  if (!u.calls) return $('u-list').replaceChildren();
+  const about = u.estimated ? 'about ' : '', small = n => n < 0.01 ? n.toFixed(4) : n.toFixed(2), rows = [['Model', u.models.join(', ') || 'Not reported'], ['AI calls', count(u.calls)]];
+  if (u.input == null) rows.push(['Tokens', 'Not reported']);
+  else rows.push(['Tokens in', about + count(u.input) + (u.cached ? ` (${count(u.cached)} reused from cache)` : '')],
+    ['Tokens out', about + count(u.output || 0) + (u.thinking ? ` (${count(u.thinking)} for thinking)` : '')], ['Total', about + count(u.input + (u.output || 0))]);
+  if (u.output && u.seconds) rows.push(['Speed', `${count(u.output / u.seconds)} tokens a second`]);
+  if (u.credits != null) rows.push(['Credits', `${small(u.credits)} AI credits`]);
+  else if (provider === 'local') rows.push(['Cost', 'Free: it runs on this computer.']);
+  else if (u.cost) rows.push(['Cost', `About $${small(u.cost)} at list price.` + (provider === 'claude' ? ' With a Claude plan, it counts towards your limits instead.' : '')]);
+  else rows.push(['Cost', {codex: 'Not reported. It counts towards your ChatGPT plan.', paste: 'Not reported by Copilot. The token numbers are an estimate from the length of the text.'}[provider] || 'Not reported by this provider.']);
+  if (u.silent && u.input != null) rows.push(['Note', `${u.silent} call${u.silent === 1 ? '' : 's'} did not report tokens.`]);
+  $('u-list').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', k), el('dd', v)]));
+}
+let asked = '';
+function paste(p, id) {  // drawn again only for a new message or a new piece, so that nothing the user typed is lost
+  const now = p ? `${p.id}/${p.pieces}` : '';
+  if (now === asked) return;
+  asked = now; $('paste').hidden = !p;
+  if (!p) return $('paste').replaceChildren();
+  const post = (action, data) => api(`/api/paste/${id}/${action}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+  const status = el('p', '', 'small'), ol = el('ol'), row = (...b) => { const r = el('div', null, 'row'); r.style.marginTop = '.5rem'; r.append(...b); return r; };
+  const item = (text, ...more) => { const li = el('li', text); li.append(...more); ol.append(li); };
+  const button = (text, act) => { const b = el('button', text); b.onclick = async () => { status.textContent = ''; try { await act(b); } catch (e) { status.textContent = e.message; } }; return b; };
+  const copy = (name, text) => button('Copy ' + name, async b => { try { await navigator.clipboard.writeText(text); } catch { throw Error('The text could not be copied. Select the button again.'); } b.textContent = `Copied ${name} ✓`; });
+  const h = el('h2', p.pieces ? 'Get the rest of the answer' : p.again ? 'Ask Copilot for a correction' : 'Your turn: copy and paste with Copilot');
+  h.id = 'h-paste'; h.tabIndex = -1; status.setAttribute('role', 'status');
+  const parts = p.pieces ? [p.more] : p.messages, open = button('Open Copilot', () => api('/api/copilot', {method: 'POST'}));
+  item(p.pieces ? 'The answer stopped early. The part you pasted is saved. Stay in the same Copilot chat.' : p.again ? 'The app found faults in the last answer. Stay in the same Copilot chat.' : 'Open Copilot and start a new chat.', row(open));
+  item(parts.length > 1 ? 'Copy each message, paste it into Copilot and send it, in this order. Copilot replies OK until the last one.' : 'Copy this message, paste it into Copilot and send it.',
+    row(...parts.map((t, n) => copy(parts.length > 1 ? `message ${n + 1} of ${parts.length}` : 'message', t))));
+  const box = el('textarea'), label = el('label', 'Wait until Copilot has finished. Use the copy button of its code block, then paste the answer here.');
+  box.spellcheck = false; box.setAttribute('autocomplete', 'off'); label.append(box);
+  const use = button('Use this answer', async () => {
+    if (!box.value.trim()) throw Error('Paste the answer first.');
+    use.disabled = true; try { await post('answer', {id: p.id, text: box.value}); status.textContent = 'Saved.'; } finally { use.disabled = false; } });
+  use.classList.add('main');
+  item('', label, row(use, ...(p.pieces ? [button('Start this answer again', () => post('restart', {}))] : []), ...(p.again ? [button('Skip the correction', () => post('skip', {}))] : [])));
+  $('paste').replaceChildren(h, ol, status); h.focus({preventScroll: true}); $('paste').scrollIntoView({block: 'nearest'});
 }
 async function run(url, body, id) {
   busy = true; working = id; sync(); fail(); step(3); $('prog').hidden = false; $('prog').value = 0; $('msg').textContent = 'Starting'; panels.sync();
@@ -238,14 +292,14 @@ async function run(url, body, id) {
     await saving;
     await api(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     for (;;) {
-      const j = await api('/api/job/' + id); $('msg').textContent = j.message; $('prog').value = j.fraction; panels.say(j.message); if (body.provider) clock(j, body);
+      const j = await api('/api/job/' + id); $('msg').textContent = j.message; $('prog').value = j.fraction; panels.say(j.message); if (body.provider) { clock(j, body); used(j.usage, body.provider); paste(j.paste, id); }
       if (j.state === 'running') { await new Promise(r => setTimeout(r, 700)); continue; }
       busy = false; sync(); $('prog').hidden = true;
       if (j.state === 'done') { result = {...j.result, job: id}; editor = null; if (!url.startsWith('/api/make/')) makers = {}; setDirty(false); done(); if (url.startsWith('/api/make/')) makers[tab]?.node.querySelector('h2')?.scrollIntoView(); }
       else { step(result ? 4 : 2); if (j.state === 'error') { $('msg').textContent = ''; fail(j.message); } panels.sync(); panels.say(j.message); }
       return;
     }
-  } catch (e) { busy = false; sync(); $('prog').hidden = true; fail(e.message); panels.sync(); panels.say(e.message); }
+  } catch (e) { busy = false; sync(); $('prog').hidden = true; paste(null); fail(e.message); panels.sync(); panels.say(e.message); }
 }
 $('cancel').onclick = () => { $('msg').textContent = 'Cancelling'; api('/api/cancel/' + working, {method: 'POST'}).catch(e => fail(e.message)); };
 

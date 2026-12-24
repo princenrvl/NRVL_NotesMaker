@@ -9,6 +9,7 @@ from pathlib import Path
 from . import brand
 from .extract import ExtractError
 from .generate import GenerateError
+from .usage import Usage
 from .pipeline import OUTPUTS, PROVIDERS, choose, convert, coverage_text, extract_all
 
 
@@ -16,7 +17,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="run.sh", description="Turn teaching files into LaTeX notes, HTML notes, or both.")
     ap.add_argument("files", nargs="+", help="one or more files; they become one set of notes")
     ap.add_argument("--output", choices=OUTPUTS, default="both")
-    ap.add_argument("--provider", choices=PROVIDERS, default="claude", help="AI to use; file content is sent to it")
+    ap.add_argument("--provider", choices=[p for p in PROVIDERS if p != "paste"], default="claude", help="AI to use; file content is sent to it")
     ap.add_argument("--service", default="", help="for --provider api: gemini, groq, openrouter, or an https address. The key is read from NOTESMAKER_API_KEY")
     ap.add_argument("--model", default="", help="for --provider api or local: the model name")
     ap.add_argument("--images", action="store_true", help="add public domain and CC0 images; search words are sent to Wikimedia Commons or Openverse")
@@ -32,7 +33,7 @@ def main(argv=None):
             return 1
         where = {"local": "the model on this computer", "api": args.service}.get(args.provider, args.provider)
         print(f"File content is sent to {where}. Speaker notes are not sent.", flush=True)
-        last = [None]
+        last, used = [None], Usage()
 
         def progress(message, fraction):
             part = message.split(":")[0]
@@ -41,13 +42,16 @@ def main(argv=None):
                 print(part, flush=True)
         try:
             result = convert(sources, args.output, args.provider, args.out, progress, brand=brand.load(), logo=brand.logo(), images=args.images,
-                             **choose(args.provider, args.service, args.model, os.environ.get("NOTESMAKER_API_KEY", "")))
+                             **choose(args.provider, args.service, args.model, os.environ.get("NOTESMAKER_API_KEY", ""), used.add))
         except (GenerateError, ExtractError) as exc:
             print(f"FAILED: {exc}", file=sys.stderr)
+            if used.calls:
+                print(f"AI used: {used.line()}")
             return 1
     print(f"Saved in: {Path(result['folder']).resolve()}")
     for name in result["files"].values():
         print(f"  {name}")
+    print(f"AI used: {used.line()}")
     for w in result["warnings"]:
         print(f"WARNING: {w}")
     print(coverage_text(result["coverage"]), end="")

@@ -298,7 +298,7 @@ def test_long_input_is_split_and_kept():
 
 def test_cancel_stops_the_ai_process(monkeypatch):
     import threading, time
-    monkeypatch.setattr(gen, "command", lambda p, t, schema: [sys.executable, "-c", "import time; time.sleep(60)"])
+    monkeypatch.setattr(gen, "command", lambda *_: [sys.executable, "-c", "import time; time.sleep(60)"])
     stop = threading.Event()
     threading.Timer(0.5, stop.set).start()
     start = time.monotonic()
@@ -407,7 +407,7 @@ def test_local_models_are_found_and_stay_local(ai_server, monkeypatch):
     monkeypatch.setattr(web_ai.tools, "find", lambda name: None)  # never start the real LM Studio
     monkeypatch.setattr(web_ai, "LOCAL", {"Ollama": ai_server["base"], "LM Studio": "http://127.0.0.1:9/v1"})
     assert [m["model"] for m in web_ai.local_models()] == ["small-chat"]
-    assert "call" in pipeline.choose("local") and pipeline.choose("claude") == {}
+    assert "call" in pipeline.choose("local") and pipeline.choose("claude")["call"].func is gen._call
     with pytest.raises(gen.GenerateError, match="No local model"):
         pipeline.choose("local", "https://example.com/v1", "small-chat")
 
@@ -821,7 +821,7 @@ def test_app_reports_ai_and_file_time_apart(monkeypatch):
     from notesmaker import server
     client = server.app.test_client()
     client.set_cookie(server.COOKIE, server.KEY, domain="127.0.0.1")
-    job = {"state": "ready", "message": "", "fraction": 0, "result": None, "cancel": threading.Event(), "began": None, "built": None, "ended": None}
+    job = {"state": "ready", "message": "", "fraction": 0, "result": None, "cancel": threading.Event(), "began": None, "built": None, "ended": None, "usage": server.Usage(), "desk": None}
     monkeypatch.setitem(server.jobs, "t1", job)
     look = lambda: client.get("/api/job/t1", base_url="http://127.0.0.1").get_json()
     assert look()["seconds"] == {"ai": 0, "files": 0}
@@ -1049,3 +1049,131 @@ def test_claude_from_npm_on_windows(tmp_path, monkeypatch):
     exe = fake_command(tmp_path, "claude", "assert '--json-schema' not in sys.argv and 'JSON Schema' in prompt\nprint(json.dumps({'result': '{\"title\": \"T\"}'}))")
     monkeypatch.setattr(tools, "find", lambda name: exe)
     assert gen._call("claude", "x", None, lambda s: None) == {"title": "T"}
+
+
+# ---------- what the AI used ----------
+
+COPILOT_USE = {"totalNanoAiu": 77942000, "modelMetrics": {"m-1": {"usage": {"inputTokens": 9322, "outputTokens": 17, "cacheReadTokens": 1792, "reasoningTokens": 9}}}}
+
+
+def test_usage_of_each_command(tmp_path, monkeypatch):
+    from notesmaker.usage import Usage
+    seen = Usage()
+    use = lambda name, body: monkeypatch.setattr(tools, "find", lambda n, exe=fake_command(tmp_path, name, body): exe)
+    ask = lambda name: gen._call(name, "x", None, lambda s: None, note=seen.add)
+    reply = {"structured_output": {"title": "T"}, "result": '{"title": "T"}', "total_cost_usd": .0072, "modelUsage": {"claude-x": {}},
+             "usage": {"input_tokens": 2, "cache_creation_input_tokens": 1761, "cache_read_input_tokens": 649, "output_tokens": 11}}
+    use("claude", f"print(json.dumps({reply!r}))")
+    ask("claude")
+    one = seen.calls.pop()
+    assert (one["model"], one["input"], one["cached"], one["output"], one["cost"]) == ("claude-x", 2412, 649, 11, .0072) and one["seconds"] > 0
+    use("codex", "assert '--json' in sys.argv\nopen(sys.argv[sys.argv.index('-o') + 1], 'w').write('{\"title\": \"T\"}')\n"
+                 "print('{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":12348,\"cached_input_tokens\":9600,\"output_tokens\":6}}')")
+    ask("codex")
+    one = seen.calls.pop()
+    assert (one["input"], one["cached"], one["output"]) == (12348, 9600, 6) and "cost" not in one
+    count = f"open(sys.argv[sys.argv.index('--usage-output-file') + 1], 'w').write(json.dumps({COPILOT_USE!r}))\n"
+    use("copilot", count + "print('{\"title\": \"T\"}')")
+    ask("copilot")
+    assert seen.calls[0]["credits"] == .077942 and seen.calls[0]["input"] == 9322
+    use("copilot", count + "print('no notes')")  # an answer that cannot be used was still paid for
+    with pytest.raises(gen.GenerateError):
+        ask("copilot")
+    use("copilot", "if '--usage-output-file' in sys.argv: sys.exit(\"error: unknown option '--usage-output-file'\")\nprint('{\"title\": \"T\"}')")  # an older version
+    assert ask("copilot") == {"title": "T"}
+    total = seen.total()
+    assert (total["calls"], total["silent"], total["input"], total["models"]) == (3, 1, 18644, ["m-1"]) and "0.16 AI credits" in seen.line()
+    assert Usage().total()["input"] is None
+
+
+def test_codex_error_does_not_show_the_notes(tmp_path, monkeypatch):
+    exe = fake_command(tmp_path, "codex", "print('{\"type\":\"item.completed\",\"item\":{\"text\":\"a neural network connection\"}}')\nprint('{\"type\":\"error\",\"message\":\"Model X is not supported.\"}')\nsys.exit(1)")
+    monkeypatch.setattr(tools, "find", lambda name: exe)
+    with pytest.raises(gen.GenerateError, match="codex stopped with an error: Model X is not supported.$"):
+        gen._call("codex", "x", None, lambda s: None)
+
+
+def test_usage_of_web_answers():
+    from notesmaker import web_ai
+    lines = [b'data: {"choices":[{"delta":{"content":"{}"}}],"usage":{"prompt_tokens":5,"completion_tokens":1}}', b'data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":9}}', b"data: [DONE]"]
+    assert web_ai._read(lines) == ("{}", None, {"input": 5, "output": 9})
+    assert web_ai._read([b'{"message":{"content":"{}"},"done_reason":"stop","prompt_eval_count":7,"eval_count":3}']) == ("{}", "stop", {"input": 7, "output": 3})
+
+
+# ---------- copy and paste with Copilot ----------
+
+def wait_for(look):
+    for _ in range(100):
+        if look():
+            return look()
+        time.sleep(.05)
+    raise AssertionError("nothing came")
+
+
+def in_background(work):
+    box = {}
+
+    def run():
+        try:
+            box["value"] = work()
+        except Exception as exc:
+            box["error"] = exc
+    box["thread"] = threading.Thread(target=run, daemon=True)
+    box["thread"].start()
+    return box
+
+
+def test_copy_and_paste_in_pieces():
+    from notesmaker import paste
+    used = []
+    desk = paste.Desk(lambda **k: used.append(k))
+    prompt = "RULES\n" + "line of text\n" * 1200
+    box = in_background(lambda: desk.call("x", prompt, None, lambda s: None))
+    ask = wait_for(desk.show)
+    assert len(ask["messages"]) == 3 and all(len(m) < 8000 for m in ask["messages"])
+    assert "Reply only: OK" in ask["messages"][0] and "Reply only: OK" not in ask["messages"][-1] and "json code block" in ask["messages"][-1]
+    assert "".join(m.split("\n\n", 1)[1] for m in ask["messages"]).startswith(prompt)
+    with pytest.raises(gen.GenerateError, match="copy button"):
+        desk.give(ask["id"], "Here are your notes!")
+    answer = json.dumps({"title": r"A \frac{1}{2} {b}", "sections": []})
+    for cut in range(1, len(answer)):
+        assert paste.state(answer[:cut]) == "more", answer[:cut]
+    assert desk.give(ask["id"], "```json\r\n" + answer[:14] + "\r\n```") == "more" and desk.show()["pieces"] == 1
+    for wrong in ('x", and here is the rest of the notes', "Sorry, I cannot do that"):
+        with pytest.raises(gen.GenerateError, match="Start this answer again"):
+            desk.give(ask["id"], wrong)
+    assert desk.give(ask["id"], "```json\n" + answer[14:] + "\n```\n") == "done"
+    box["thread"].join(5)
+    assert box["value"] == json.loads(answer) and used[0]["estimated"] and desk.show() is None
+    again = in_background(lambda: desk.call("x", prompt + "\n\nYour last answer had these faults.\n- Q3", None, lambda s: None))
+    ask = wait_for(desk.show)
+    assert ask["again"] and len(ask["messages"]) == 1 and ask["messages"][0].startswith("Your last answer") and "RULES" not in ask["messages"][0]
+    desk.skip()
+    again["thread"].join(5)
+    assert isinstance(again["error"], gen.GenerateError)
+
+
+def test_copy_and_paste_through_the_app(tmp_path, monkeypatch):
+    from notesmaker import server
+    monkeypatch.setattr(server, "uploads", str(tmp_path))
+    monkeypatch.setattr(server, "OUTPUT", tmp_path / "out")
+    client = server.app.test_client()
+    client.set_cookie(server.COOKIE, server.KEY, domain="127.0.0.1")
+    at = {"base_url": "http://127.0.0.1"}
+    text = "\n\n".join(f"# Topic {i}\n\n" + "Plants turn light and water into glucose and oxygen. " * 50 for i in range(2))
+    job = client.post("/api/extract", data={"files": (io.BytesIO(text.encode()), "a.md")}, **at).get_json()
+    assert job["pastes"] == 2 and job["calls"] == 1
+    url, look = "/api/paste/" + job["job"], lambda: client.get("/api/job/" + job["job"], **at).get_json()
+    client.post("/api/generate/" + job["job"], json={"output": "html", "provider": "paste"}, **at)
+    for n in (1, 2):
+        ask = wait_for(lambda: (look()["paste"] or {}).get("id") == n and look()["paste"])
+        uid = re.search(r"=== UNIT (\w+)", "".join(ask["messages"]))[1]
+        notes = {"title": "Plants", "sections": [{"title": f"T{n}", "source_ids": [uid], "blocks": [{"type": "paragraph", "origin": "source", "text": f"Topic 0 1. Plants turn light and water into glucose and oxygen."}]}]}
+        assert client.post(url + "/answer", json={"id": n, "text": "hello"}, **at).status_code == 400
+        assert client.post(url + "/answer", json={"id": n, "text": json.dumps(notes)}, **at).get_json() == {"state": "done"}
+    end = wait_for(lambda: look()["state"] != "running" and look())
+    assert end["state"] == "done" and end["paste"] is None and end["usage"]["calls"] == 2 and end["usage"]["estimated"], end["message"]
+    client.post("/api/generate/" + job["job"], json={"output": "html", "provider": "paste"}, **at)
+    wait_for(lambda: look()["paste"])
+    client.post("/api/cancel/" + job["job"], json={}, **at)
+    assert wait_for(lambda: look()["state"] != "running" and look())["state"] == "cancelled"

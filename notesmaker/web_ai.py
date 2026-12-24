@@ -10,7 +10,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from . import tools
+from . import tools, usage
 from .generate import SCHEMA, Cancelled, GenerateError, read_json
 
 SERVICES = {
@@ -125,8 +125,8 @@ def _is_ollama(base):
 
 
 def _read(res):
-    """Join a streamed answer. Returns (text, reason it ended)."""
-    out, reason = [], None
+    """Join a streamed answer. Returns (text, reason it ended, what it used)."""
+    out, reason, used = [], None, {}
     for line in res:
         line = line.decode("utf-8", "replace").strip().removeprefix("data:").strip()
         if not line.startswith("{"):
@@ -134,11 +134,12 @@ def _read(res):
         data = json.loads(line)
         if data.get("error"):
             raise GenerateError("The model server stopped with an error: " + json.dumps(data["error"], ensure_ascii=False)[:400])
+        used = usage.web(data) or used  # some services repeat a growing count, so only the last one is right
         choice = (data.get("choices") or [{}])[0]
         piece = data.get("message") or choice.get("delta") or choice.get("message") or {}
         out.append(piece.get("content") or "")
         reason = data.get("done_reason") or choice.get("finish_reason") or reason
-    return "".join(out), reason
+    return "".join(out), reason, used
 
 
 def _notes(text, reason):
@@ -148,7 +149,7 @@ def _notes(text, reason):
     return read_json(text)
 
 
-def writer(service, model, key=""):
+def writer(service, model, key="", note=None):
     """Return a function that generate() uses in place of the claude or codex command."""
     base = SERVICES.get(service, service)
     if not model:
@@ -162,7 +163,8 @@ def writer(service, model, key=""):
             return [{**body, "format": shape, "options": {"num_ctx": CONTEXT}}]
         # Not every model supports a schema. The next form is tried only when the server refuses the one before.
         schema = {"type": "json_schema", "json_schema": {"name": "notes", "strict": True, "schema": shape}}
-        tries = [{**body, "response_format": schema}, {**body, "response_format": {"type": "json_object"}}, body]
+        plain, body = body, {**body, "stream_options": {"include_usage": True}}
+        tries = [{**body, "response_format": schema}, {**body, "response_format": {"type": "json_object"}}, body, plain]
         if urlsplit(base).hostname in LOOPBACK:  # a small model can use its whole context on thinking before it writes
             tries.insert(0, {**tries[0], "reasoning_effort": "none"})
         return tries
@@ -210,7 +212,10 @@ def writer(service, model, key=""):
             if "error" in box:
                 raise box["error"]
             if "answer" in box:
-                return _notes(*box["answer"])
+                text, reason, used = box["answer"]
+                if note:
+                    note(model=model, seconds=time.monotonic() - start, **used)
+                return _notes(text, reason)
             status, text, after = box["bad"]
             message = _explain(name, status, text, key)
             if status in (429, 503) and waits:  # free plans limit requests per minute

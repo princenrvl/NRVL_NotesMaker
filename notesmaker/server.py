@@ -17,10 +17,11 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, make_response, redirect, request, send_file
 from werkzeug.serving import make_server
 
-from . import brand, tools, web_ai
+from . import brand, paste, tools, web_ai
 from .extract import ExtractError
 from .generate import Cancelled, GenerateError, make_chunks
 from .pipeline import OUTPUTS, PROVIDERS, change, choose, convert, extract_all, load_notes, make_extra, zip_all
+from .usage import Usage
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK, OUTPUT = ROOT / ".work", ROOT / "output"
@@ -119,8 +120,8 @@ def api_extract():
     if not files:
         return jsonify(error="Choose at least one file."), 400
     sources, errors = extract_all(files, folder / "images")
-    jobs[jid] = {"sources": sources, "state": "ready", "message": "", "fraction": 0, "cancel": threading.Event(), "result": None, "began": None, "built": None, "ended": None}
-    return jsonify(job=jid, errors=errors, calls=len(make_chunks([u for s in sources for u in s.units])), files=[
+    jobs[jid] = {"sources": sources, "state": "ready", "message": "", "fraction": 0, "cancel": threading.Event(), "result": None, "began": None, "built": None, "ended": None, "usage": Usage(), "desk": None}
+    return jsonify(job=jid, errors=errors, calls=len(make_chunks(units := [u for s in sources for u in s.units])), pastes=len(make_chunks(units, paste.ROOM)), files=[
         {"name": s.name, "parts": len(s.units), "images": len(s.images), "notes": sum(bool(u["notes"]) for u in s.units), "warnings": s.warnings} for s in sources])
 
 
@@ -144,11 +145,19 @@ def api_generate(jid):
     if not job["sources"]:
         return jsonify(error="None of these files can be used."), 400
     extra = chosen(data)
-    return start(job, lambda say: convert(job["sources"], output, provider, OUTPUT, say, job["cancel"], brand=brand.load(), logo=brand.logo(), images=data.get("images") is True, written=written, **choose(provider, *extra)))
+    return start(job, lambda say: convert(job["sources"], output, provider, OUTPUT, say, job["cancel"], brand=brand.load(), logo=brand.logo(), images=data.get("images") is True, written=written, **engine(job, provider, extra)))
 
 
 def chosen(data):
     return [str(data.get(k) or "") for k in ("service", "model", "key")]  # the key is never logged or saved
+
+
+def engine(job, provider, extra):
+    """The AI call for one run. It counts into job["usage"]."""
+    if provider == "paste":
+        job["desk"] = paste.Desk(job["usage"].add)
+        return {"call": job["desk"].call}
+    return choose(provider, *extra, note=job["usage"].add)
 
 
 def start(job, make):
@@ -156,7 +165,7 @@ def start(job, make):
     with lock:
         if job["state"] == "running":
             return jsonify(error="These notes are already being made."), 409
-        job.update(state="running", message="Starting", fraction=0, cancel=threading.Event(), began=time.monotonic(), built=None, ended=None)
+        job.update(state="running", message="Starting", fraction=0, cancel=threading.Event(), began=time.monotonic(), built=None, ended=None, usage=Usage(), desk=None)
 
     def say(message, fraction):
         if message == "Building the files":  # every AI answer has arrived
@@ -199,7 +208,7 @@ def api_change(jid, action):
         abort(404)
     extra = chosen(data)
     return start(job, lambda say: change(result, action, data, provider, say, job["cancel"], brand.load(), brand.logo(),
-                                         **(choose(provider, *extra) if action == "redo" else {})))
+                                         **(engine(job, provider, extra) if action == "redo" else {})))
 
 
 @app.post("/api/make/<jid>/<kind>")
@@ -209,7 +218,7 @@ def api_make(jid, kind):
     if kind not in ("paper", "notebook") or provider not in PROVIDERS:
         abort(404)
     extra = chosen(data)
-    return start(job, lambda say: make_extra(result, kind, data, provider, say, job["cancel"], **choose(provider, *extra)))
+    return start(job, lambda say: make_extra(result, kind, data, provider, say, job["cancel"], **engine(job, provider, extra)))
 
 
 @app.get("/api/job/<jid>")
@@ -217,7 +226,28 @@ def api_job(jid):
     job = get_job(jid)
     now = job["ended"] or time.monotonic()
     ai = (job["built"] or now) - job["began"] if job["began"] else 0
-    return jsonify(**{k: job[k] for k in ("state", "message", "fraction", "result")}, seconds={"ai": ai, "files": now - job["built"] if job["built"] else 0})
+    return jsonify(**{k: job[k] for k in ("state", "message", "fraction", "result")}, seconds={"ai": ai, "files": now - job["built"] if job["built"] else 0},
+                   usage=job["usage"].total(), paste=job["desk"] and job["desk"].show())
+
+
+@app.post("/api/paste/<jid>/<action>")
+def api_paste(jid, action):
+    desk, data = get_job(jid)["desk"] or abort(404), request.get_json(force=True)
+    if action == "answer":
+        try:
+            return jsonify(state=desk.give(data.get("id"), str(data.get("text") or "")))
+        except GenerateError as exc:
+            return jsonify(error=str(exc)), 400
+    if action not in ("restart", "skip"):
+        abort(404)
+    getattr(desk, action)()
+    return jsonify(ok=True)
+
+
+@app.post("/api/copilot")
+def api_copilot():
+    paste.open_copilot()
+    return jsonify(ok=True)
 
 
 @app.post("/api/cancel/<jid>")
@@ -308,7 +338,7 @@ def main():
         def watch():
             # Edge can hand its window over to another process, and it slows down a hidden page, so only a long silence means that the page is closed.
             window.wait()
-            while time.monotonic() - seen < 150 or any(j["state"] == "running" for j in list(jobs.values())):
+            while time.monotonic() - seen < 150 or any(j["state"] == "running" and not (j["desk"] and j["desk"].show()) for j in list(jobs.values())):
                 time.sleep(1)
             signal.raise_signal(signal.SIGTERM)
         threading.Thread(target=watch, daemon=True).start()

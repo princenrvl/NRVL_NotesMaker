@@ -58,18 +58,30 @@ You need only one of these.
 | Claude | Your Claude plan | Anthropic | The `claude` command, signed in |
 | Codex | Your ChatGPT plan | OpenAI | The `codex` command, signed in |
 | GitHub Copilot | Your Copilot plan | GitHub | The `copilot` command, signed in |
+| Copilot app (copy and paste) | Free with limits | Microsoft | A Microsoft Copilot account; you copy and paste |
 | Local model | Free | Nowhere, it stays on your computer | Ollama, LM Studio or `llama-server` |
 | Free web API | Free within the service's limits | The service you choose | An API key from Google Gemini, Groq or OpenRouter |
 
 **GitHub Copilot**
 
-The Copilot app that is part of Windows does not let other programs use it. NRVL_NotesMaker uses GitHub Copilot, which has a command for this. It works on Windows and macOS.
+GitHub Copilot has a command that NRVL_NotesMaker can start by itself. It works on Windows and macOS.
 
 1. You need a GitHub account with Copilot.
 2. Install the command: `winget install GitHub.Copilot` on Windows, or `brew install copilot-cli` on a Mac.
 3. Run `copilot` once in a terminal and sign in. Then open NRVL_NotesMaker again.
 
 The app starts it with no tools, so it cannot read your files or run commands. Copilot keeps its own record of each session in the `.copilot` folder of your user.
+
+**Copilot app (copy and paste)**
+
+The Copilot app that is part of Windows does not let other programs use it, so you carry the text yourself:
+
+1. Choose **Copilot app (copy and paste)** and select **Generate notes**.
+2. Select **Open Copilot** and start a new chat. On a Mac, or without the app, the Copilot website opens.
+3. Copy each message into Copilot and send it, in order.
+4. Use the copy button of Copilot's code block, paste the answer into NRVL_NotesMaker and select **Use this answer**.
+
+If the answer stops early, the app gives you a message that asks for the rest. A long file needs one round for about every 3,500 characters. If you cancel, finished rounds are kept until you quit the app. Copilot's limits change, so a message can be too long for your account.
 
 **Local model with Ollama**
 
@@ -160,6 +172,18 @@ Search and print show everything. In the PDF, a slider formula becomes a small t
 **Question papers:** the teacher edition teaches the concept and solves every question. The student edition keeps the questions and leaves space for answers. The solutions are written by the AI, not an official answer key. If the AI does not mark a solution clearly, the student edition hides everything except the question, and a warning names the question.
 
 Anything the AI contributed is labelled **Added**. Unreadable source content is marked **[unclear]**. `coverage.txt` lists slides, pages or sections that the notes do not use, or use only partly. When an answer leaves out more than half of the words of any part, the app asks the AI once more.
+
+## See what the AI used
+
+**AI used**, below **Time taken**, shows the model, the number of AI calls, the tokens in and out, the speed, and the credits or cost. It includes second tries and failed runs.
+
+- **Claude:** the cost is an estimate at list price. With a Claude plan you do not pay it for each run.
+- **GitHub Copilot:** AI credits.
+- **Codex:** tokens only. It does not report its model or a cost.
+- **Local models and web APIs:** what the server reports.
+- **Copilot app (copy and paste):** an estimate from the length of the text.
+
+The app cannot show how much of your plan is left.
 
 ## Free images
 

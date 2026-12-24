@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import animate, tools
+from . import animate, tools, usage
 from .arithmetic import mistakes
 from .explore import checked
 from .inline import _COMMANDS
@@ -156,21 +156,21 @@ TEXT FORMAT inside string fields
 """.replace("@KINDS@", "\n".join(f"    {name}: {what}" for name, (_, what) in animate.KINDS.items()))
 
 
-def make_chunks(units):
-    """Group units into calls of about CHUNK characters; split a unit only when it is too long alone."""
+def make_chunks(units, most=CHUNK):
+    """Group units into calls of about `most` characters; split a unit only when it is too long alone."""
     parts = []
     for u in units:
         text = u["text"]
         if not text:
             continue
-        while len(text) > CHUNK:
-            cut = max(text.rfind("\n", CHUNK // 2, CHUNK), 0) or CHUNK
+        while len(text) > most:
+            cut = max(text.rfind("\n", most // 2, most), 0) or most
             parts.append((u, text[:cut]))
             text = text[cut:]
         parts.append((u, text))
     chunks, size = [], 0
     for u, text in parts:
-        if not chunks or size + len(text) > CHUNK:
+        if not chunks or size + len(text) > most:
             chunks.append([])
             size = 0
         chunks[-1].append((u, text))
@@ -214,25 +214,28 @@ def read_json(text):
         raise GenerateError("The model returned an incomplete answer. Try again, or choose a larger model.") from None
 
 
-def command(provider, tmp, schema=SCHEMA):
+def command(provider, tmp, schema=SCHEMA, count=True):
     exe = tools.find(provider)
     if not exe:
         raise GenerateError(f"The {provider} command was not found on this computer. Install it and sign in, or choose another AI provider.")
     if provider == "copilot":  # no tools at all: it must not read files or run commands
-        return [exe, "--silent", "--no-color", "--no-custom-instructions", "--disable-builtin-mcps", "--no-ask-user", "--no-auto-update", "--available-tools", "none"]
+        return [exe, "--silent", "--no-color", "--no-custom-instructions", "--disable-builtin-mcps", "--no-ask-user", "--no-auto-update",
+                *(["--usage-output-file", str(Path(tmp, "usage.json"))] if count else []), "--available-tools", "none"]
     if provider == "claude":
         # safe-mode keeps personal hooks and plugins from changing the notes; no tools are available.
         # No settings files: a gateway or model set there can answer with placeholder text. This uses the Claude sign-in directly.
         return [exe, "-p", "--safe-mode", "--setting-sources", "", "--model", "sonnet", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
                 "--output-format", "json", *([] if _in_prompt(provider, exe) else ["--json-schema", json.dumps(schema)])]
     Path(tmp, "schema.json").write_text(json.dumps(schema))
-    return [exe, "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-s", "read-only",
+    return [exe, "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-s", "read-only",
             "--color", "never", "-C", tmp, "--output-schema", str(Path(tmp, "schema.json")), "-o", str(Path(tmp, "answer.json")), "-"]
 
 
-def _call(provider, prompt, cancel, tick, schema=SCHEMA):
+def _call(provider, prompt, cancel, tick, schema=SCHEMA, note=None, count=True):
+    """note(model=, input=, output=, ...) gets what the call used, also when its answer cannot be used."""
+    asked = prompt
     with tempfile.TemporaryDirectory(prefix="notesmaker-") as tmp:
-        cmd = command(provider, tmp, schema)
+        cmd = command(provider, tmp, schema, count)
         told = _in_prompt(provider, cmd[0])
         if told:
             prompt += "\nReply with one JSON object only, in this JSON Schema. Write each backslash inside a string as two:\n" + json.dumps(schema)
@@ -253,6 +256,14 @@ def _call(provider, prompt, cancel, tick, schema=SCHEMA):
                     _kill(proc)
         out = Path(tmp, "out").read_text("utf-8", "replace")
         err = Path(tmp, "err").read_text("utf-8", "replace")
+        if provider == "copilot" and count and proc.returncode and "usage-output-file" in err + out:  # an older version without this option
+            return _call(provider, asked, cancel, tick, schema, note, False)
+        events = _lines(out) if provider == "codex" else []
+        if note:
+            read = {"claude": lambda: usage.claude(_json(out)), "codex": lambda: usage.codex(events),
+                    "copilot": lambda: usage.copilot(_json(Path(tmp, "usage.json").read_text("utf-8")) if Path(tmp, "usage.json").is_file() else {})}[provider]()
+            if read.get("output") or not proc.returncode:  # a call that never reached the AI is not counted
+                note(**read, seconds=time.monotonic() - start)
         if provider == "claude":
             try:
                 reply = json.loads(out)
@@ -268,12 +279,25 @@ def _call(provider, prompt, cancel, tick, schema=SCHEMA):
                 raise GenerateError(_explain(provider, err + "\n" + out))
             return read_json(out)
         answer = Path(tmp, "answer.json")
-        if proc.returncode or not answer.is_file():
-            raise GenerateError(_explain(provider, err + "\n" + out))
+        if proc.returncode or not answer.is_file():  # only the error messages: the events also hold the text of the notes
+            said = [e.get("message") or (e.get("error") or {}).get("message") for e in events if e.get("type") in ("error", "turn.failed")]
+            raise GenerateError(_explain(provider, "\n".join(dict.fromkeys(str(m) for m in said if m)) or err))
         try:
             return json.loads(answer.read_text("utf-8"))
         except ValueError:
             raise GenerateError("codex returned an incomplete answer.") from None
+
+
+def _json(text):
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _lines(text):
+    return [e for e in map(_json, text.splitlines()) if e]
 
 
 def _kill(proc):
@@ -493,7 +517,7 @@ def _write(provider, prompt, chunk, ids, images, say, cancel=None, call=_call, w
     return new_title, new
 
 
-TOGETHER = {"the local model": 1, "the web API": 2}  # parts written at the same time; free plans limit requests, one computer runs one model
+TOGETHER = {"Copilot (copy and paste)": 1, "the local model": 1, "the web API": 2}  # parts written at the same time; free plans limit requests, one computer runs one model
 KEEP = 40  # finished parts to remember
 
 
@@ -509,7 +533,7 @@ def generate(sources, provider, progress=lambda message, fraction: None, cancel=
     units = [u for s in sources for u in s.units]
     images = {i: im for s in sources for i, im in s.images.items()}
     ids = {u["id"] for u in units}
-    chunks = make_chunks(units)
+    chunks = make_chunks(units, getattr(call, "room", CHUNK))
     if not chunks:
         raise GenerateError("There is no readable text to turn into notes.")
     written, total = {} if written is None else written, len(chunks)
