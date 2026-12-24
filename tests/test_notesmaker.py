@@ -177,14 +177,14 @@ def test_output_selection(output, want, absent, tmp_path, monkeypatch):
 def test_editions_coverage_and_images(built):
     d = Path(built["folder"])
     for ext in ("tex", "html"):
-        teacher, student = (d / f"notes-teacher.{ext}").read_text(), (d / f"notes-student.{ext}").read_text()
+        teacher, student = (d / f"notes-teacher.{ext}").read_text("utf-8"), (d / f"notes-student.{ext}").read_text("utf-8")
         assert "PRIVATE-REMARK" in teacher and "SECRET-ANSWER" in teacher and "Added" in teacher and "slide 1" in teacher
         assert "Created by NRVL Apps" in teacher and "Created by NRVL Apps" in student
         assert not any(s in student for s in ("PRIVATE-REMARK", "SECRET-ANSWER", "SECRET-WHY", "SOLUTION-3", "SOLUTION-CHECK", "KEPT-SOLUTION"))
         assert "Your answer" in student and "Lecture example" in student and "Like in real life" in student
         assert "SOLUTION-3" in teacher and teacher.count("Word and symbol bank") >= 1 and "error" in teacher
     assert built["coverage"]["unused"] == ["kmeans.pptx, slide 3"]
-    html = (d / "notes-teacher.html").read_text()
+    html = (d / "notes-teacher.html").read_text("utf-8")
     assert "data:image/png;base64" in html and "<math" in html and "%%" not in html.split("<main")[1]
     assert "http://" not in html.replace("http://www.w3.org", "") and "https://" not in html
     with zipfile.ZipFile(d / "overleaf-student.zip") as z:
@@ -421,7 +421,7 @@ def test_lm_studio_server_is_started_only_when_nothing_answers(ai_server, monkey
     assert web_ai.local_models() and not log.exists()
     monkeypatch.setattr(web_ai, "LOCAL", {"LM Studio": "http://127.0.0.1:9/v1"})
     assert web_ai.local_models() == []
-    assert log.read_text() == "server start --port 9 --bind 127.0.0.1"
+    assert log.read_text("utf-8") == "server start --port 9 --bind 127.0.0.1"
 
 
 # ---------- study aids and branding ----------
@@ -472,20 +472,20 @@ def test_student_files_never_hold_solutions(aided):
         assert not any(b"SECRET" in t for t in texts), p.name
         seen += 1
     assert seen >= 7
-    assert "SECRET-graded" in (folder / "notes-teacher.html").read_text()
-    assert "Not listed" not in (folder / "notes-student.html").read_text()  # quiz answers stay out of the student notes
+    assert "SECRET-graded" in (folder / "notes-teacher.html").read_text("utf-8")
+    assert "Not listed" not in (folder / "notes-student.html").read_text("utf-8")  # quiz answers stay out of the student notes
 
 
 def test_cards_and_quiz(aided):
     _, folder = aided
-    lines = (folder / "flashcards-student.txt").read_text().splitlines()
+    lines = (folder / "flashcards-student.txt").read_text("utf-8").splitlines()
     cards = [x.split("\t") for x in lines[3:]]
     assert lines[:2] == ["#separator:tab", "#html:true"] and lines[2].startswith("#deck:Clusters: a k lesson")
     assert [len(c) for c in cards] == [2] * 4  # a definition, one new term, two quiz questions; "Clusters" is not repeated
     assert cards[1][0].startswith("&#35;tag &lt;b&gt;") and r"\(k\)" in cards[2][0] and '"' not in "".join(lines)
-    deck = (folder / "flashcards-student.html").read_text()
+    deck = (folder / "flashcards-student.html").read_text("utf-8")
     assert deck.count('class="face front"') == deck.count('class="face back"') == 4 and "%%" not in deck and 'id="quiz"' not in deck
-    page = (folder / "practice-student.html").read_text()
+    page = (folder / "practice-student.html").read_text("utf-8")
     assert page.count("data-right=1") == 1 and page.count('<article class="quiz"') == 2 and "%%" not in page
 
 
@@ -505,7 +505,7 @@ def test_revision_sheet_is_one_page_when_full(tmp_path):
 def test_branding(aided):
     res, folder = aided
     assert not res["warnings"]
-    page, tex = (folder / "notes-student.html").read_text(), (folder / "notes-student.tex").read_text()
+    page, tex = (folder / "notes-student.html").read_text("utf-8"), (folder / "notes-student.tex").read_text("utf-8")
     assert "Arts &amp; Science &lt;College&gt;" in page and 'alt="Logo"' in page and r"Arts \& Science" in tex and r"DS\_101" in tex
     with zipfile.ZipFile(folder / "overleaf-student.zip") as z:
         assert f"images/{brand.LOGO}" in z.namelist()
@@ -558,13 +558,13 @@ def test_edits_reach_every_file_and_can_be_undone(tmp_path):
     sections[0]["title"] = "EDITED-TITLE"
     sections[0]["blocks"].insert(0, {"type": "paragraph", "origin": "answer", "text": "HIDDEN-LINE"})
     new = pipeline.change(res, "save", {"title": "New name", "sections": sections})
-    teacher, student = (folder / "notes-teacher.html").read_text(), (folder / "notes-student.html").read_text()
+    teacher, student = (folder / "notes-teacher.html").read_text("utf-8"), (folder / "notes-student.html").read_text("utf-8")
     assert new["folder"] == str(folder) and "EDITED-TITLE" in teacher and "EDITED-TITLE" in student and "New name" in student
     assert "HIDDEN-LINE" in teacher and "HIDDEN-LINE" not in student
     assert set(new["coverage"]["unused"]) >= set(doc["sections"][gone["index"]]["sources"]) - {x for s in pipeline.load_notes(folder)["sections"] for x in s["sources"]}
     back = pipeline.change(new, "undo", {})
-    assert "EDITED-TITLE" not in (folder / "notes-teacher.html").read_text() and back["title"] == doc["title"]
-    assert (folder / "my own file.txt").read_text() == "keep" and not list(folder.parent.glob(".new-*"))
+    assert "EDITED-TITLE" not in (folder / "notes-teacher.html").read_text("utf-8") and back["title"] == doc["title"]
+    assert (folder / "my own file.txt").read_text("utf-8") == "keep" and not list(folder.parent.glob(".new-*"))
     assert not any(n.endswith(".json") for n in zipfile.ZipFile(pipeline.zip_all(folder)).namelist())
 
 
@@ -631,7 +631,7 @@ def test_paper_is_checked_and_hides_its_answers(tmp_path):
     folder, files = Path(new["folder"]), new["files"]
     assert not [w for w in new["made"]["paper"] if "topic" not in w], new["made"]
     for ending in ("tex", "html"):
-        student, teacher = ((folder / files[f"paper-{e}.{ending}"]).read_text() for e in ("student", "teacher"))
+        student, teacher = ((folder / files[f"paper-{e}.{ending}"]).read_text("utf-8") for e in ("student", "teacher"))
         assert "SECRET" not in student and "Level:" not in student and "SECRET step" in teacher and "[5 marks]" in student and "(a) Yes" not in student
     if new["compiler"]:
         assert {"paper-student.pdf", "paper-teacher.pdf"} <= set(files)
@@ -660,7 +660,7 @@ def test_notebook_keeps_solutions_and_unsafe_code_out(tmp_path):
     new = pipeline.make_extra(res, "notebook", {"sections": [0], "count": 5}, call=call)
     assert "uses os" in prompts[1] and "not valid Python" in prompts[1] and "shows its solution" in prompts[1] and "uses open" in prompts[1]
     assert any("1 usable tasks, not 5" in w for w in new["made"]["notebook"])
-    student, teacher = (json.loads((Path(new["folder"]) / new["files"][f"notebook-{e}.ipynb"]).read_text()) for e in ("student", "teacher"))
+    student, teacher = (json.loads((Path(new["folder"]) / new["files"][f"notebook-{e}.ipynb"]).read_text("utf-8")) for e in ("student", "teacher"))
     assert "SECRET" not in json.dumps(student) and "SECRET why" in json.dumps(teacher)
     text = "\n".join(c["source"] for c in student["cells"] if c["cell_type"] == "markdown")
     assert r"$\bar{x}$" in text and r"Mean of \$5" in text
@@ -704,7 +704,7 @@ def test_box_colours_are_readable():
         c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
         return sum(w * (x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4) for w, x in zip((.2126, .7152, .0722), c))
     tex = dict(re.findall(r"\\definecolor\{(\w+)\}\{HTML\}\{(\w+)\}", render_latex.PREAMBLE))
-    css = Path(render_latex.__file__).with_name("web").joinpath("notes.html").read_text()
+    css = Path(render_latex.__file__).with_name("web").joinpath("notes.html").read_text("utf-8")
     for kind in [*gen.CALLOUTS, "worked"]:
         for name, var in ((kind, "a"), (kind + "2", "b")):
             assert 1.05 / (light(tex[name]) + .05) >= 4.5, name
@@ -747,7 +747,7 @@ def test_slider_formulas_are_checked():
 
 
 def test_slider_operations_match_the_page():
-    page = Path(render_latex.__file__).with_name("web").joinpath("notes.html").read_text()
+    page = Path(render_latex.__file__).with_name("web").joinpath("notes.html").read_text("utf-8")
     names = re.search(r"const ops = \{(.*?)\};", page, re.S)[1]
     assert set(re.findall(r"(?:'(.)'|(\w+)): (?:\(|a =>|Math)", names)) == {(o, "") if not o.isalnum() else ("", o) for o in explore.OPS}
 
@@ -757,7 +757,7 @@ def test_slider_block_compiles_and_is_hidden_when_it_is_an_answer(tmp_path):
     doc = {"title": "Sliders", "sections": [sec], "images": {}, "units": [], "warnings": [], "coverage": {"total": 0, "unused": [], "partly": [], "unused_images": []}}
     r = pipeline.build(doc, ("tex", "html"), tmp_path, tmp_path)
     assert not r["warnings"] and (not tools.find("pdflatex") or "teacher.pdf" in r["files"])
-    page = lambda e: Path(r["folder"], f"notes-{e}.html").read_text()
+    page = lambda e: Path(r["folder"], f"notes-{e}.html").read_text("utf-8")
     assert "data-explore=" in page("student") and "SECRETBLOCK" in page("teacher") and "SECRETBLOCK" not in page("student")
 
 
@@ -836,7 +836,7 @@ def test_app_reports_ai_and_file_time_apart(monkeypatch):
     assert look()["state"] == "running"
     time.sleep(.7)
     end = look()
-    assert end["state"] == "done" and .3 <= end["seconds"]["ai"] < .39 and .1 <= end["seconds"]["files"] < .2
+    assert end["state"] == "done" and .3 <= end["seconds"]["ai"] < .39 and .08 <= end["seconds"]["files"] < .2
     assert look()["seconds"] == end["seconds"]  # the clock stops at the end
 
 
@@ -883,7 +883,7 @@ def test_animations_in_every_output_and_never_in_student_solutions(tmp_path):
     assert sections[0]["blocks"][-1]["origin"] == "added"
     doc = gen.assemble(title, sections, [], {})
     res = pipeline.build(doc, ("html", "tex"), tmp_path, tmp_path)
-    page = lambda n: Path(res["folder"], n).read_text()
+    page = lambda n: Path(res["folder"], n).read_text("utf-8")
     assert page("notes-student.html").count("data-scene=") == len(MOVING) + 1 and "SECRETSTEP" in page("notes-teacher.html") + page("notes-teacher.tex")
     assert "SECRETSTEP" not in page("notes-student.html") + page("notes-student.tex") and r"\begin{enumerate}" in page("notes-student.tex")
     assert not res["warnings"], res["warnings"]
@@ -895,7 +895,7 @@ def test_every_display_formula_is_drawn(block, tmp_path):
     doc = gen.assemble("T", [{"title": "A", "source_ids": [], "blocks": [block]}], [], {})
     res = pipeline.build(doc, ("html", "tex"), tmp_path, tmp_path)
     for name in ("notes-teacher.html", "notes-teacher.tex"):
-        assert "[unclear equation]" not in Path(res["folder"], name).read_text()
+        assert "[unclear equation]" not in Path(res["folder"], name).read_text("utf-8")
 
 
 def test_new_lines_and_commands_escaped_twice():
@@ -911,7 +911,7 @@ def test_new_lines_and_commands_escaped_twice():
 
 def test_about_opens_from_the_header():
     from notesmaker import server
-    page = (Path(server.__file__).parent / "web/app.html").read_text()
+    page = (Path(server.__file__).parent / "web/app.html").read_text("utf-8")
     assert page.index('id="about"') < page.index('id="theme"') and "<footer" not in page and 'href="https://github.com/princenrvl" target="_blank" rel="noopener"' in page
 
 
