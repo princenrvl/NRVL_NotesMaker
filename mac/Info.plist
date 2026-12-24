@@ -4,8 +4,8 @@
 <key>CFBundleName</key><string>NRVL_NotesMaker</string>
 <key>CFBundleDisplayName</key><string>NRVL_NotesMaker</string>
 <key>CFBundleIdentifier</key><string>com.nrvl.notesmaker</string>
-<key>CFBundleVersion</key><string>7</string>
-<key>CFBundleShortVersionString</key><string>2.4</string>
+<key>CFBundleVersion</key><string>8</string>
+<key>CFBundleShortVersionString</key><string>2.4.1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>NRVL_NotesMaker</string>
 <key>CFBundleIconFile</key><string>icon</string>

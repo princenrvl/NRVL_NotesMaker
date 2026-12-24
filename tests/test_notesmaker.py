@@ -328,7 +328,7 @@ def ai_server():
         def do_GET(self):
             state["seen"].append((self.path, self.headers.get("Authorization"), None))
             if self.path == "/v1/models":
-                return self.send(200, json.dumps({"data": [{"id": n} for n in ("small-chat", "text-embed", "big:120b-cloud")]}))
+                return self.send(200, json.dumps({"data": [{"id": n} for n in ("phonon-40m", "small-chat", "text-embed", "big:120b-cloud")]}))
             self.send(200 if state["ollama"] and self.path == "/api/version" else 404, '{"version": "1"}' if state["ollama"] else "no")
 
         def do_POST(self):
@@ -358,10 +358,11 @@ def ask(state, key="", cancel=None):
 
 
 def test_web_api_streams_and_falls_back(ai_server):
-    ai_server["plan"] = [(400, (), '{"error": {"message": "response_format is not supported"}}'), (200, (), sse('<think>{no}</think>```json\n{"title": "é"}\n```'))]
+    ai_server["plan"] = [(400, (), '{"error": {"message": "response_format is not supported"}}')] * 2 + [(200, (), sse('<think>{no}</think>```json\n{"title": "é"}\n```'))]
     assert ask(ai_server, "sk-1") == {"title": "é"}
     posts = [s for s in ai_server["seen"] if s[2]]
-    assert [p[2].get("response_format", {}).get("type") for p in posts] == ["json_schema", "json_object"]
+    assert [p[2].get("response_format", {}).get("type") for p in posts] == ["json_schema", "json_schema", "json_object"]
+    assert [p[2].get("reasoning_effort") for p in posts] == ["none", None, None]
     assert all(p[1] == "Bearer sk-1" for p in posts) and "JSON Schema" in posts[0][2]["messages"][0]["content"]
 
 
@@ -402,11 +403,25 @@ def test_cancel_stops_a_local_model(ai_server):
 
 def test_local_models_are_found_and_stay_local(ai_server, monkeypatch):
     from notesmaker import web_ai
+    monkeypatch.setattr(web_ai.tools, "find", lambda name: None)  # never start the real LM Studio
     monkeypatch.setattr(web_ai, "LOCAL", {"Ollama": ai_server["base"], "LM Studio": "http://127.0.0.1:9/v1"})
     assert [m["model"] for m in web_ai.local_models()] == ["small-chat"]
     assert "call" in pipeline.choose("local") and pipeline.choose("claude") == {}
     with pytest.raises(gen.GenerateError, match="No local model"):
         pipeline.choose("local", "https://example.com/v1", "small-chat")
+
+
+def test_lm_studio_server_is_started_only_when_nothing_answers(ai_server, monkeypatch, tmp_path):
+    from notesmaker import web_ai
+    lms, log = tmp_path / "lms", tmp_path / "log"
+    lms.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
+    lms.chmod(0o755)
+    monkeypatch.setattr(web_ai.tools, "find", lambda name: str(lms))
+    monkeypatch.setattr(web_ai, "LOCAL", {"LM Studio": ai_server["base"]})
+    assert web_ai.local_models() and not log.exists()
+    monkeypatch.setattr(web_ai, "LOCAL", {"LM Studio": "http://127.0.0.1:9/v1"})
+    assert web_ai.local_models() == []
+    assert log.read_text() == "server start --port 9 --bind 127.0.0.1\n"
 
 
 # ---------- study aids and branding ----------

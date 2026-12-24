@@ -51,7 +51,13 @@ You need only one of these.
 2. Download a model once, for example `ollama pull qwen3:8b` (5.2 GB). With 16 GB of memory, choose a model file of up to about 8 GB.
 3. In the app, choose **Local model**. If nothing is listed, select **Find models**.
 
-In LM Studio or `llama-server`, start the server on its usual port (1234 or 8080) and set the context length to 24576 or more. The app sets this itself for Ollama. For another port, choose **Free web API**, then **Other address**.
+**Local model with LM Studio (or its Bionic app)**
+
+1. Download a model in LM Studio.
+2. In the app, choose **Local model**. If no other model server answers, the app starts LM Studio's server on port 1234, for this computer only.
+3. If a run says that the model ran out of space, set the model's context length to 24576 in LM Studio.
+
+For `llama-server`, start it on port 8080 with a context length of 24576 or more. The app sets the context length itself for Ollama. For another port, choose **Free web API**, then **Other address**.
 
 **Free web API**
 

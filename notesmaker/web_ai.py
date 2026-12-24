@@ -5,10 +5,12 @@ import os
 import re
 import socket
 import ssl
+import subprocess
 import threading
 import time
 from urllib.parse import urlsplit
 
+from . import tools
 from .generate import SCHEMA, Cancelled, GenerateError
 
 SERVICES = {
@@ -20,7 +22,7 @@ LOCAL = {"Ollama": "http://127.0.0.1:11434/v1", "LM Studio": "http://127.0.0.1:1
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 TIMEOUT = 60 * 60       # a local model can need many minutes for one part
 CONTEXT = 24576         # tokens; Ollama's own default is too small and cuts the source without a message
-NOT_CHAT = re.compile(r"embed|image|imagen|veo|tts|audio|whisper|orpheus|guard|live|aqa|lyria|rerank", re.I)
+NOT_CHAT = re.compile(r"embed|image|imagen|veo|tts|audio|whisper|orpheus|guard|live|aqa|lyria|rerank|phonon", re.I)
 NO_LOCAL = ("No local model was found. Start Ollama, LM Studio or llama-server with a model loaded, then select Find models. "
             "The README explains the setup.")
 
@@ -89,8 +91,22 @@ def models(service, key=""):
     return sorted(n for n in names if not NOT_CHAT.search(n) and (service != "openrouter" or n.endswith(":free")))
 
 
+def _start_lm_studio():
+    """LM Studio (also named Bionic) keeps its server off until it is asked. Only this computer can reach the server."""
+    exe = tools.find("lms")
+    try:
+        return bool(exe) and subprocess.run([exe, "server", "start", "--port", str(urlsplit(LOCAL["LM Studio"]).port), "--bind", "127.0.0.1"],
+                                            stdin=subprocess.DEVNULL, capture_output=True, timeout=40).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def local_models():
-    """[{server, address, model}] for every known model server that runs on this computer."""
+    """[{server, address, model}] for every known model server on this computer. Starts LM Studio's server when nothing else answers."""
+    return _running_models() or (_running_models() if _start_lm_studio() else [])
+
+
+def _running_models():
     found = []
     for server, address in LOCAL.items():
         try:
@@ -149,7 +165,10 @@ def writer(service, model, key=""):
             return [{**body, "format": shape, "options": {"num_ctx": CONTEXT}}]
         # Not every model supports a schema. The next form is tried only when the server refuses the one before.
         schema = {"type": "json_schema", "json_schema": {"name": "notes", "strict": True, "schema": shape}}
-        return [{**body, "response_format": schema}, {**body, "response_format": {"type": "json_object"}}, body]
+        tries = [{**body, "response_format": schema}, {**body, "response_format": {"type": "json_object"}}, body]
+        if urlsplit(base).hostname in LOOPBACK:  # a small model can use its whole context on thinking before it writes
+            tries.insert(0, {**tries[0], "reasoning_effort": "none"})
+        return tries
 
     def call(provider, prompt, cancel, tick, shape=SCHEMA):
         start = time.monotonic()
