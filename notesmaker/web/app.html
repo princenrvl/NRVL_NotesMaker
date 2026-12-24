@@ -60,7 +60,7 @@ pre{margin:0;padding:1rem;font:1rem/1.5 var(--mono);white-space:pre-wrap;color:#
 .make input[type=checkbox]{accent-color:var(--accent);width:1.1rem;height:1.1rem;margin:.3rem 0 0;flex:none}.make h2{margin-top:1.5rem}.make iframe{height:36rem;border:1px solid var(--line);margin-top:1rem;background:#fff}
 .empty{padding:1.5rem;color:#1c2326;font-family:var(--body);font-size:1.0625rem;max-width:40rem}.empty h2{font-family:var(--ui)}
 
-dialog{max-width:min(26rem,calc(100vw - 2rem));padding:1.75rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-align:center}#shelf{width:min(40rem,calc(100vw - 2rem));max-width:none;text-align:left}#s-list{max-height:50vh;overflow:auto;margin:0 0 1rem}#s-list li{display:grid;grid-template-columns:1fr auto;gap:0 1rem;align-items:center}#s-list button{grid-column:2;grid-row:1/3}dialog::backdrop{background:#0008}dialog a{color:var(--accent)}
+dialog{max-width:min(26rem,calc(100vw - 2rem));padding:1.75rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-align:center}#shelf{width:min(40rem,calc(100vw - 2rem));max-width:none;text-align:left}#s-list{max-height:50vh;overflow:auto;margin:0 0 1rem}#s-list li{display:grid;grid-template-columns:1fr auto;gap:0 1rem;align-items:center}#s-list button{grid-column:2;grid-row:1/3}#update{width:min(40rem,calc(100vw - 2rem));max-width:none;text-align:left}#u-news{max-height:45vh;overflow:auto;margin:1rem 0;padding:0 1rem;border:1px solid var(--line);border-radius:8px}#u-news h3{font-size:1rem}#u-bar{width:100%}dialog::backdrop{background:#0008}dialog a{color:var(--accent)}
 details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:0 1rem 1rem}header,ol.steps{padding-left:1rem;padding-right:1rem}.view{height:75vh}}
 </style>
@@ -123,6 +123,9 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
 <dialog id="shelf" aria-labelledby="h-shelf"><h2 id="h-shelf">My notes</h2>
 <label class="field">Search<input id="s-find" type="search" autocomplete="off"></label><p class="small" id="s-msg" role="status"></p><ul class="files" id="s-list"></ul>
 <form method="dialog"><button>Close</button></form></dialog>
+<dialog id="update" aria-labelledby="h-update"><h2 id="h-update">New version</h2><p class="small">You have version @VERSION@.</p>
+<div id="u-news" tabindex="0" role="region" aria-label="What is new"></div><progress id="u-bar" max="1" value="0" aria-label="Update progress" hidden></progress><p id="u-msg" role="status"></p>
+<div class="row"><button class="main" id="u-go">Update now</button><button id="u-no">Not now</button></div></dialog>
 <dialog id="info" aria-labelledby="h-about"><img src="/icon.svg" alt="" width="64" height="64"><h2 id="h-about">NRVL_NotesMaker</h2>
 <p>Version @VERSION@<br><span class="small" id="checked" role="status">Checking for a new version…</span></p>
 <p><strong>An NRVL Apps Product.</strong><br>Created by NRVL in NRVL Labs.</p>
@@ -453,9 +456,43 @@ tabs.forEach((t, i) => { $('t-' + t).onclick = () => { tab = t; show(); };
 document.querySelectorAll('[name=edition]').forEach(i => i.onchange = show);
 const newLink = u => { const a = el('a', 'Get it from GitHub'); a.href = u.url; a.target = '_blank'; a.rel = 'noopener'; return a; };
 api('/api/update').then(u => {
-  $('checked').replaceChildren(...(u.newer ? [`Version ${u.latest} is available. `, newLink(u)] : ['This is the newest version.']));
-  $('newer').hidden = !u.newer; if (u.newer) $('newer').replaceChildren(`Version ${u.latest} is available. You have @VERSION@. `, newLink(u));
+  const more = () => { const b = el('button', 'Update'); b.onclick = () => news(u); return b; };
+  $('checked').replaceChildren(...(u.newer ? [`Version ${u.latest} is available. `, more()] : ['This is the newest version.']));
+  $('newer').hidden = !u.newer; if (u.newer) $('newer').replaceChildren(`Version ${u.latest} is available. You have @VERSION@. `, more());
 }).catch(e => { $('checked').textContent = e.message; });
+const bold = (node, text) => { node.append(...text.split('**').map((t, i) => i % 2 ? el('strong', t) : t)); return node; };
+let updating = false;
+function news(u) {
+  $('info').close(); $('h-update').textContent = `Version ${u.latest} is available`; $('u-msg').textContent = ''; $('u-news').replaceChildren();
+  for (const n of u.news) {
+    let list = null; $('u-news').append(el('h3', `New in ${n.version}`));
+    for (const line of n.text.split('\n').filter(l => l.trim())) {
+      if (/^[-*] /.test(line)) { if (!list) $('u-news').append(list = el('ul')); list.append(bold(el('li'), line.slice(2))); }
+      else { list = null; $('u-news').append(bold(el('p'), line)); }
+    }
+  }
+  $('u-go').hidden = !u.install; if (!u.install) $('u-msg').replaceChildren('This copy cannot update itself. ', newLink(u));
+  $('u-go').onclick = () => install(u); $('update').showModal();
+}
+async function install(u) {
+  if (busy) { $('u-msg').textContent = 'Notes are being made. Update when they are ready.'; return; }
+  if (dirty && !confirm('You have unsaved changes in the Edit tab. Update and lose them?')) return;
+  updating = true; $('u-go').disabled = true; $('u-no').textContent = 'Cancel'; $('u-bar').hidden = false; $('u-bar').value = 0; $('u-msg').textContent = 'Starting';
+  let s = {}, lost = 0;
+  try {
+    await api('/api/update', {method: 'POST'});
+    do {
+      await new Promise(r => setTimeout(r, 400));
+      try { s = await api('/api/update/state'); lost = 0; } catch (e) { if (++lost > 5) { s = {state: 'done'}; break; } continue; }
+      $('u-bar').value = s.fraction; $('u-msg').textContent = s.message + (s.message === 'Downloading' ? ` ${Math.round(s.fraction * 100)}%` : '');
+    } while (s.state === 'running');
+  } catch (e) { s = {state: 'failed', message: e.message}; }
+  if (s.state === 'done') { busy = dirty = false; $('u-no').hidden = $('u-go').hidden = true; $('u-msg').textContent = `NRVL_NotesMaker closes now and opens again as version ${u.latest}. This can take a minute.`; return; }
+  updating = false; $('u-go').disabled = $('u-no').disabled = false; $('u-no').textContent = 'Not now'; $('u-bar').hidden = true;
+  $('u-msg').replaceChildren(s.message + ' ', ...(s.state === 'failed' ? [newLink(u)] : []));
+}
+$('u-no').onclick = () => { if (!updating) return $('update').close(); $('u-no').disabled = true; $('u-msg').textContent = 'Cancelling'; api('/api/update/cancel', {method: 'POST'}).catch(() => {}); };
+$('update').addEventListener('cancel', e => { if (updating) e.preventDefault(); });
 let shelf = [];
 function listNotes() {
   const words = $('s-find').value.trim().toLowerCase(), found = shelf.filter(n => n.title.toLowerCase().includes(words));

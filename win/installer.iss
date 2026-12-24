@@ -41,3 +41,11 @@ Name: "{autodesktop}\NRVL_NotesMaker"; Filename: "{app}\NRVL_NotesMaker.exe"; Ta
 
 [Run]
 Filename: "{app}\NRVL_NotesMaker.exe"; Description: "Open NRVL_NotesMaker"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\NRVL_NotesMaker.exe"; Flags: nowait; Check: Updating
+
+[Code]
+// The app starts this installer with /UPDATE=1 and closes; the new version then opens by itself.
+function Updating: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;

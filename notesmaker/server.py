@@ -1,10 +1,7 @@
 """Local GUI server. Listens on 127.0.0.1 only and needs the per-launch key in the opening address."""
 import atexit
 import hmac
-import json
-import http.client
 import os
-import re
 import secrets
 import shutil
 import signal
@@ -20,7 +17,7 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, make_response, redirect, request, send_file
 from werkzeug.serving import make_server
 
-from . import brand, paste, tools, web_ai
+from . import brand, paste, tools, update, web_ai
 from .extract import ExtractError
 from .generate import Cancelled, GenerateError, make_chunks
 from .pipeline import OUTPUTS, PROVIDERS, change, choose, convert, extract_all, library, load_notes, make_extra, reopen, zip_all
@@ -33,10 +30,9 @@ if getattr(sys, "frozen", False):  # the installed app must not write into itsel
 WINDOW = "NOTESMAKER_WINDOW" in os.environ  # started by the Mac app, which shows the page itself
 KEY = secrets.token_urlsafe(24)
 COOKIE = "notesmaker_key"
-RELEASES = "https://github.com/princenrvl/NRVL_NotesMaker/releases/latest"
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024
-jobs, lock = {}, threading.Lock()
+jobs, lock, updater = {}, threading.Lock(), update.Update()
 written = {}  # parts the AI finished, kept only while the app runs
 uploads = None  # temporary folder, set in main()
 seen = time.monotonic()  # when the page last asked for something
@@ -107,16 +103,29 @@ def status():
     return jsonify({n: bool(tools.find(n)) for n in ("claude", "codex", "copilot", "pandoc", "pdflatex")})
 
 
-@app.get("/api/update")
+@app.route("/api/update", methods=["GET", "POST"])
 def api_update():
-    """Ask GitHub for the newest version. Only the request itself is sent."""
+    """GET looks for a newer version. POST installs the one that GET found, then the app closes and opens again."""
     try:
-        res = web_ai._open("https://api.github.com", "/repos/princenrvl/NRVL_NotesMaker/releases/latest")
-        latest = json.loads(res.read(1_000_000))["tag_name"].removeprefix("v") if res.status == 200 else ""
-        number = lambda v: [int(n) for n in re.fullmatch(r"\d+(?:\.\d+)*", v)[0].split(".")]
-        return jsonify(latest=latest, newer=number(latest) > number(tools.VERSION), url=RELEASES)
-    except (GenerateError, OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
-        return jsonify(error="Could not check for a new version."), 503
+        if request.method == "GET":
+            return jsonify(updater.check())
+        if any(j["state"] == "running" for j in list(jobs.values())):
+            return jsonify(error="Notes are being made. Update when they are ready."), 409
+        updater.start(WORK / "update", lambda: signal.raise_signal(signal.SIGTERM))
+        return jsonify(ok=True)
+    except GenerateError as exc:
+        return jsonify(error=str(exc)), 503
+
+
+@app.get("/api/update/state")
+def api_update_state():
+    return jsonify(updater.state)
+
+
+@app.post("/api/update/cancel")
+def api_update_cancel():
+    updater.cancel.set()
+    return jsonify(ok=True)
 
 
 @app.get("/api/library")
@@ -341,6 +350,7 @@ def main():
                 return
     except (OSError, ValueError):
         pass
+    shutil.rmtree(WORK / "update", ignore_errors=True)  # what the last update left, with the version before it
     uploads = tempfile.mkdtemp(prefix="uploads-", dir=WORK)
     server = make_server("127.0.0.1", int(os.environ.get("NOTESMAKER_PORT", 0)), app, threaded=True)
     url = f"http://127.0.0.1:{server.server_port}/?key={KEY}"
@@ -357,6 +367,7 @@ def main():
             job["cancel"].set()
         shutil.rmtree(uploads, ignore_errors=True)
         note.unlink(missing_ok=True)
+    atexit.register(update.finish)  # runs after clean(), as the last thing
     atexit.register(clean)
 
     def stop(*_):

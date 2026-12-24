@@ -27,6 +27,13 @@ NO_LOCAL = ("No local model was found. Start Ollama, LM Studio or llama-server w
             "The README explains the setup.")
 
 
+def _context():
+    context = ssl.create_default_context()
+    if os.path.exists("/etc/ssl/cert.pem"):  # Python from python.org has no certificates until a setup step is run
+        context.load_verify_locations("/etc/ssl/cert.pem")
+    return context
+
+
 def _open(base, path, key="", body=None, timeout=15, hold=None):
     """Return the response. `hold` receives the socket so that another thread can stop the request."""
     try:
@@ -45,10 +52,7 @@ def _open(base, path, key="", body=None, timeout=15, hold=None):
         headers["Authorization"] = f"Bearer {key}"
     try:
         if at.scheme == "https":
-            context = ssl.create_default_context()
-            if os.path.exists("/etc/ssl/cert.pem"):  # Python from python.org has no certificates until a setup step is run
-                context.load_verify_locations("/etc/ssl/cert.pem")
-            conn = http.client.HTTPSConnection(host, port, timeout=15, context=context)
+            conn = http.client.HTTPSConnection(host, port, timeout=15, context=_context())
         else:
             conn = http.client.HTTPConnection(host, port, timeout=15)
         conn.connect()

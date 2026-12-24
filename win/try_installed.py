@@ -1,11 +1,13 @@
 """Try the installed Windows app the way a person uses it: open, check the window, make notes with a stand-in for Copilot, quit.
-Usage: python win/try_installed.py path\\to\\NRVL_NotesMaker.exe folder_for_the_screenshot"""
+Usage: python win/try_installed.py path\\to\\NRVL_NotesMaker.exe folder_for_the_screenshot path\\to\\NRVL_NotesMaker-Setup.exe"""
+import hashlib
 import http.cookiejar
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -58,6 +60,27 @@ assert "naïve é" in page and "<math" in page
 get("/api/quit", b"")
 assert app.wait(30) == 0
 time.sleep(2)
+assert not note.exists()
+
+# The update: the same steps as "Update now", with this installer in place of a download.
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from notesmaker import update
+setup = Path(sys.argv[3]).resolve()
+(Path(exe).parent / "_internal" / "left over.txt").write_text("from the old version")
+update.install({"latest": "", "file": {"url": setup.as_uri(), "size": setup.stat().st_size, "sha256": hashlib.sha256(setup.read_bytes()).hexdigest()}},
+               data / "update", lambda *a: None, threading.Event())
+update.finish()
+for _ in range(120):
+    if note.is_file() and note.read_text():
+        break
+    time.sleep(1)
+url = note.read_text()
+base = url.split("/?")[0]
+web.open(url, timeout=10).read()
+assert json.loads(get("/api/status"))["pandoc"] and not (Path(exe).parent / "_internal" / "left over.txt").exists()
+print("the update opened the app again")
+get("/api/quit", b"")
+time.sleep(5)
 assert not note.exists()
 print("log:", (data / "log.txt").read_text(encoding="utf-8")[-1500:])
 print("ALL OK")

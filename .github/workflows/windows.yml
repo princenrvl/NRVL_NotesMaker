@@ -36,7 +36,7 @@ jobs:
         run: |
           Start-Process dist/NRVL_NotesMaker-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER" -Wait
           $exe = (Get-ChildItem "$env:LOCALAPPDATA/Programs/NRVL_NotesMaker/NRVL_NotesMaker.exe").FullName
-          python win/try_installed.py $exe shots
+          python win/try_installed.py $exe shots dist/NRVL_NotesMaker-Setup.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import re
@@ -12,7 +13,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from notesmaker import animate, brand, explore, extract as ex, extras, generate as gen, pipeline, render_latex, tools
+from notesmaker import animate, brand, explore, extract as ex, extras, generate as gen, pipeline, render_latex, tools, update
 from notesmaker.inline import MathBank, clean_math, pieces
 from notesmaker.render_html import HtmlRenderer
 from notesmaker.render_latex import escape, escape_code
@@ -1268,11 +1269,130 @@ def test_version_is_shown_and_newer_ones_are_announced(monkeypatch):
     page = client.get("/", **at).get_data(as_text=True)
     assert f"<title>NRVL_NotesMaker {tools.VERSION}</title>" in page and f"Version {tools.VERSION}<" in page and "@VERSION@" not in page
 
-    class Reply(io.BytesIO):
-        status = 200
-    for tag, newer in (("v99.0", True), ("v2.10", True), (f"v{tools.VERSION}", False), ("v1.9.9", False)):
-        monkeypatch.setattr(server.web_ai, "_open", lambda *a, tag=tag, **k: Reply(json.dumps({"tag_name": tag}).encode()))
+    for tag, newer in (("v99.0", True), ("v2.100", True), (f"v{tools.VERSION}", False), ("v1.9.9", False)):
+        releases(monkeypatch, release(tag))
         assert client.get("/api/update", **at).get_json()["newer"] is newer, tag
-    for bad in (b"{}", b"[]", b'{"tag_name": "latest"}', b"<html>"):
-        monkeypatch.setattr(server.web_ai, "_open", lambda *a, bad=bad, **k: Reply(bad))
+    for bad in (b"{}", b"[]", b'[{"tag_name": "latest"}]', b"<html>"):
+        monkeypatch.setattr(update, "_open", lambda *a, bad=bad, **k: Reply(bad))
         assert client.get("/api/update", **at).status_code == 503
+
+
+class Reply(io.BytesIO):
+    status = 200
+
+
+def release(tag, body="", **more):
+    file = {"name": update.INSTALLER, "size": 5, "digest": "sha256:" + "a" * 64, "browser_download_url": update.FILES + f"{tag}/{update.INSTALLER}", **more}
+    return {"tag_name": tag, "draft": False, "prerelease": False, "body": body, "assets": [file]}
+
+
+def releases(monkeypatch, *found):
+    monkeypatch.setattr(update, "_open", lambda *a, **k: Reply(json.dumps(found).encode()))
+
+
+def test_update_shows_the_changes_of_every_newer_version(monkeypatch):
+    monkeypatch.setattr(update, "INSTALLED", True)
+    monkeypatch.setattr(tools, "VERSION", "3.0")
+    hidden = {**release("v9.0"), "prerelease": True}
+    releases(monkeypatch, release("v3.0", "**New in 3.0**\n- Old"), release("v3.10", "**New in 3.10**\r\n- **Slides:** first\r\n- Second\r\n\r\n**Install on a Mac**\r\n1. Drag"),
+             release("v3.9", "**New in 3.9:** small fixes.\n\n**New in 3.8**\n- Older"), hidden)
+    info = update.look()
+    assert info["latest"] == "3.10" and info["news"] == [{"version": "3.10", "text": "- **Slides:** first\n- Second"}, {"version": "3.9", "text": "small fixes."}]
+    assert info["file"]["sha256"] == "a" * 64
+    for change in ({"browser_download_url": "https://example.com/x.dmg"}, {"digest": None}, {"digest": "md5:1"}, {"size": 0}, {"name": "other.zip"}):
+        releases(monkeypatch, release("v3.1", **change))
+        assert update.look()["file"] is None, change
+
+
+def packed(tmp_path, data=b"installer" * 9999):
+    path = tmp_path / "source.bin"
+    path.write_bytes(data)
+    return {"url": path.as_uri(), "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def test_only_the_right_download_is_kept(tmp_path):
+    good, to, no = packed(tmp_path), tmp_path / "got", threading.Event()
+    update.download(good, to, lambda *a: None, no)
+    assert to.read_bytes() == b"installer" * 9999
+    for wrong in ({"sha256": "0" * 64}, {"size": good["size"] - 1}, {"size": good["size"] + 1}):
+        with pytest.raises(gen.GenerateError, match="not installed"):
+            update.download({**good, **wrong}, to, lambda *a: None, no)
+        assert not to.exists()
+    with pytest.raises(gen.GenerateError, match="download stopped"):
+        update.download({**good, "url": (tmp_path / "none").as_uri()}, to, lambda *a: None, no)
+    no.set()
+    with pytest.raises(gen.Cancelled):
+        update.download(good, to, lambda *a: None, no)
+
+
+def test_download_tries_every_address(monkeypatch):
+    tried = []
+
+    class Secure:
+        def wrap_socket(self, sock, server_hostname):
+            assert server_hostname == "files.test"
+            if sock.at != "3.3.3.3":
+                raise ConnectionResetError("blocked")
+            return sock
+
+    class Plain:
+        def __init__(self, at):
+            self.at = at
+            tried.append(at)
+
+        def close(self):
+            tried.append("closed")
+    monkeypatch.setattr(update.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", (ip, 443)) for ip in ("1.1.1.1", "2.2.2.2", "3.3.3.3")])
+    monkeypatch.setattr(update.socket, "create_connection", lambda at, timeout: Plain(at[0]))
+    link = update._EveryAddress("files.test")
+    link._context = Secure()
+    link.connect()
+    assert tried == ["1.1.1.1", "closed", "2.2.2.2", "closed", "3.3.3.3"] and link.sock.at == "3.3.3.3"
+
+
+def test_a_failed_swap_keeps_the_old_app(tmp_path):
+    app, new, old = tmp_path / "A.app", tmp_path / "new.app", tmp_path / "old.app"
+    app.mkdir()
+    (app / "version").write_text("old")
+    with pytest.raises(gen.GenerateError, match="did not let"):
+        update.swap(app, new, old)
+    assert (app / "version").read_text() == "old" and not old.exists()
+    new.mkdir()
+    (new / "version").write_text("new")
+    update.swap(app, new, old)
+    assert (app / "version").read_text() == "new" and (old / "version").read_text() == "old"
+
+
+def test_update_through_the_app(tmp_path, monkeypatch):
+    from notesmaker import server
+    ended, client_at = [], app_client(server)
+    client, at = client_at
+    monkeypatch.setattr(server, "updater", update.Update())
+    monkeypatch.setattr(server, "WORK", tmp_path)
+    monkeypatch.setattr(server.signal, "raise_signal", ended.append)
+    state = lambda: client.get("/api/update/state", **at).get_json()
+    assert client.post("/api/update", **at).status_code == 503  # nothing was found yet
+    releases(monkeypatch, release("v99.0"))
+    assert client.get("/api/update", **at).get_json()["install"] is False and client.post("/api/update", **at).status_code == 503  # not an installed app
+    monkeypatch.setattr(update, "INSTALLED", True)
+    shown = client.get("/api/update", **at).get_json()
+    assert shown["install"] is True and "file" not in shown
+    monkeypatch.setitem(server.jobs, "x", {"state": "running"})
+    assert client.post("/api/update", **at).status_code == 409
+    monkeypatch.delitem(server.jobs, "x")
+
+    def broken(*a):
+        raise gen.GenerateError("No space.")
+    monkeypatch.setattr(update, "install", broken)
+    client.post("/api/update", **at)
+    assert wait_for(lambda: state()["state"] == "failed" and state())["message"] == "No space." and not ended
+    monkeypatch.setattr(update, "install", lambda info, folder, say, cancel: say("Downloading", .5))
+    client.post("/api/update", **at)
+    wait_for(lambda: state()["state"] == "done")
+    wait_for(lambda: ended)
+    monkeypatch.setattr(update, "install", lambda info, folder, say, cancel: cancel.wait(9) and broken_off())
+    def broken_off():
+        raise gen.Cancelled()
+    client.post("/api/update", **at)
+    client.post("/api/update/cancel", **at)
+    assert wait_for(lambda: state()["state"] == "cancelled") and len(ended) == 1
