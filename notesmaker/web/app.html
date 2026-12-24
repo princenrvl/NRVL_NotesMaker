@@ -277,10 +277,12 @@ function paste(p, id) {  // drawn again only for a new message or a new piece, s
   const post = (action, data) => api(`/api/paste/${id}/${action}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
   const status = el('p', '', 'small'), ol = el('ol'), row = (...b) => { const r = el('div', null, 'row'); r.style.marginTop = '.5rem'; r.append(...b); return r; };
   const item = (text, ...more) => { const li = el('li', text); li.append(...more); ol.append(li); };
-  const button = (text, act) => { const b = el('button', text); b.onclick = async () => { status.textContent = ''; try { await act(b); } catch (e) { status.textContent = e.message; } }; return b; };
+  const button = (text, act) => { const b = el('button', text); b.onclick = async () => { status.textContent = ''; try { await act(b); } catch (e) { status.textContent = e.message; status.scrollIntoView({block: 'nearest'}); } }; return b; };
   const copy = (name, text) => button('Copy ' + name, async b => { try { await navigator.clipboard.writeText(text); } catch { throw Error('The text could not be copied. Select the button again.'); } b.textContent = `Copied ${name} ✓`; });
-  const h = el('h2', p.pieces ? 'Get the rest of the answer' : p.again ? 'Ask Copilot for a correction' : 'Your turn: copy and paste with Copilot');
+  const [n, all] = p.round || [1, 1], round = all > 1 ? `Round ${n} of ${all}: ` : '';
+  const h = el('h2', round + (p.pieces ? 'Get the rest of the answer' : p.again ? 'Ask Copilot for a correction' : 'Copy and paste with Copilot'));
   h.id = 'h-paste'; h.tabIndex = -1; status.setAttribute('role', 'status');
+  const news = el('p'); news.append(el('strong', p.saved && !p.pieces ? '✓ Your last answer is saved. ' : ''), all > 1 ? `The notes appear after round ${all}.` + (n > 1 && !p.pieces && !p.again ? ' Copy the new messages below: this round covers the next part of your file.' : '') : '');
   const parts = p.pieces ? [p.more] : p.messages, open = button('Open Copilot', () => api('/api/copilot', {method: 'POST'}));
   item(p.pieces ? 'The answer stopped early. The part you pasted is saved. Stay in the same Copilot chat.' : p.again ? 'The app found faults in the last answer. Stay in the same Copilot chat.' : 'Open Copilot and start a new chat.', row(open));
   item(parts.length > 1 ? 'Copy each message, paste it into Copilot and send it, in this order. Copilot replies OK until the last one.' : 'Copy this message, paste it into Copilot and send it.',
@@ -292,7 +294,7 @@ function paste(p, id) {  // drawn again only for a new message or a new piece, s
     use.disabled = true; try { await post('answer', {id: p.id, text: box.value}); status.textContent = 'Saved.'; } finally { use.disabled = false; } });
   use.classList.add('main');
   item('', label, row(use, ...(p.pieces ? [button('Start this answer again', () => post('restart', {}))] : []), ...(p.again ? [button('Skip the correction', () => post('skip', {}))] : [])));
-  $('paste').replaceChildren(h, ol, status); h.focus({preventScroll: true}); $('paste').scrollIntoView({block: 'nearest'});
+  $('paste').replaceChildren(h, ...(news.textContent ? [news] : []), ol, status); h.focus({preventScroll: true}); $('paste').scrollIntoView({block: 'nearest'});
 }
 async function run(url, body, id) {
   busy = true; working = id; sync(); fail(); step(3); $('prog').hidden = false; $('prog').value = 0; $('msg').textContent = 'Starting'; panels.sync();

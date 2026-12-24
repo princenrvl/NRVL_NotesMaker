@@ -81,7 +81,7 @@ The Copilot app that is part of Windows does not let other programs use it, so y
 3. Copy each message into Copilot and send it, in order.
 4. Use the copy button of Copilot's code block, paste the answer into NRVL_NotesMaker and select **Use this answer**.
 
-If the answer stops early, the app gives you a message that asks for the rest. A long file needs one round for about every 3,500 characters. If you cancel, finished rounds are kept until you quit the app. Copilot's limits change, so a message can be too long for your account.
+If the answer stops early, the app gives you a message that asks for the rest. A long file needs one round for about every 3,500 characters. The app shows "Round 2 of 4" and so on, each round has new messages, and the notes appear after the last round. If you cancel, finished rounds are kept until you quit the app. Copilot's limits change, so a message can be too long for your account.
 
 **Local model with Ollama**
 

@@ -1173,6 +1173,9 @@ def test_copy_and_paste_through_the_app(tmp_path, monkeypatch):
     client.post("/api/generate/" + job["job"], json={"output": "html", "provider": "paste"}, **at)
     for n in (1, 2):
         ask = wait_for(lambda: (look()["paste"] or {}).get("id") == n and look()["paste"])
+        assert ask["round"] == [n, 2] and ask["saved"] == (n == 2)
+        if n == 2:  # the page looks much the same, so the first answer is easily pasted again
+            assert "already used" in client.post(url + "/answer", json={"id": n, "text": json.dumps(notes)}, **at).get_json()["error"]
         uid = re.search(r"=== UNIT (\w+)", "".join(ask["messages"]))[1]
         notes = {"title": "Plants", "sections": [{"title": f"T{n}", "source_ids": [uid], "blocks": [{"type": "paragraph", "origin": "source", "text": f"Topic 0 1. Plants turn light and water into glucose and oxygen."}]}]}
         assert client.post(url + "/answer", json={"id": n, "text": "hello"}, **at).status_code == 400

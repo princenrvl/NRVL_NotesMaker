@@ -71,7 +71,7 @@ class Desk:
 
     def __init__(self, note=None):
         self.note, self.lock = note, threading.Lock()
-        self.number, self.ask, self.pieces, self.answer, self.last = 0, None, [], None, None
+        self.number, self.ask, self.pieces, self.answer, self.last, self.used = 0, None, [], None, None, None
 
     def show(self):
         """What the page needs, or None when nothing waits for the user."""
@@ -84,6 +84,9 @@ class Desk:
         with self.lock:
             if not self.ask or self.ask["id"] != number:
                 raise GenerateError("This answer belongs to an earlier message.")
+            if not self.pieces and piece.strip() == self.used:
+                raise GenerateError("You already used this answer. "
+                                    + ("Send the correction message to Copilot, then paste its new answer." if self.ask["again"] else "Copy the messages of this round into Copilot, then paste its new answer."))
             kind, place = state("".join([*self.pieces, piece]))
             if kind == "bad" or (kind == "more" and '"' not in piece):  # any chat text fits inside an unfinished string
                 if place and not self.pieces and piece.lstrip().startswith("{"):
@@ -94,6 +97,7 @@ class Desk:
             self.pieces.append(piece)
             if kind == "done":
                 self.answer = "".join(self.pieces)
+                self.used = self.answer.strip()
             return kind
 
     def restart(self):
@@ -115,11 +119,12 @@ class Desk:
         else:
             text = f"{prompt}\nReply with one JSON object only, inside one ```json code block. Write each backslash inside a string as two. " \
                    f"Fill every field. The form, where a|b means one of these:\n{shape(schema)}\n"
-        self.last = prompt
+        part = re.search(r"^This is part (\d+) of (\d+) of one document", prompt, re.M)  # the first match is the app's own line, before the source
+        saved, self.last = self.last is not None and not again, prompt
         with self.lock:
             self.number += 1
             self.pieces, self.answer = [], None
-            self.ask = {"id": self.number, "again": again, "messages": messages(text), "more": CONTINUE}
+            self.ask = {"id": self.number, "again": again, "saved": saved, "round": part and [int(part[1]), int(part[2])], "messages": messages(text), "more": CONTINUE}
         start = time.monotonic()
         try:
             while self.answer is None:
