@@ -202,14 +202,20 @@ def _in_prompt(provider, exe):
     return provider == "copilot" or (provider == "claude" and exe.lower().endswith((".cmd", ".bat")))
 
 
+def mend(text):
+    r"""Undo two slips of models that JSON does not allow: LaTeX such as \mathrm with one backslash, and a text value without its opening quote."""
+    text = re.sub(r'\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\', lambda m: m[0] if m[1] else r"\\", text)
+    return re.sub(r'("\w+":[ \t]*)(?=[^\s"\[{])((?:[^"\\\n]|\\.)*"\s*[,}\]])', r'\1"\2', text)
+
+
 def read_json(text):
-    r"""Read the JSON object in a model's answer, also when LaTeX such as \mathrm was written with one backslash, which JSON does not allow."""
+    """Read the JSON object in a model's answer."""
     try:
         text = text[text.index("{"):text.rindex("}") + 1]
         try:
             return json.loads(text)
         except ValueError:
-            return json.loads(re.sub(r'\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\', lambda m: m[0] if m[1] else r"\\", text), strict=False)
+            return json.loads(mend(text), strict=False)
     except ValueError:
         raise GenerateError("The model returned an incomplete answer. Try again, or choose a larger model.") from None
 

@@ -7,7 +7,7 @@ import time
 import webbrowser
 
 from . import tools
-from .generate import SCHEMA, Cancelled, GenerateError, read_json
+from .generate import SCHEMA, Cancelled, GenerateError, mend, read_json
 
 NAME = "Copilot (copy and paste)"
 SITE = "https://copilot.microsoft.com/"
@@ -46,21 +46,24 @@ def messages(text):
 
 
 def state(text):
-    """"done", "more" when the JSON stops early, or "bad"."""
+    """"done", "more" when the JSON stops early, or "bad". A second value shows the place of a slip in the JSON."""
     if "{" not in text:
-        return "bad"
+        return "bad", ""
     text = text[text.index("{"):]
     try:
         read_json(text)
-        return "done"
+        return "done", ""
     except GenerateError:
         pass
+    text = mend(text)
     try:
-        json.JSONDecoder(strict=False).raw_decode(re.sub(r'\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\', lambda m: m[0] if m[1] else r"\\", text))
+        json.JSONDecoder(strict=False).raw_decode(text)
     except json.JSONDecodeError as exc:
         # An unclosed string is reported where it starts, any other early stop at the end of the text.
-        return "more" if exc.msg.startswith("Unterminated") or exc.pos >= len(text.rstrip()) - 5 else "bad"
-    return "bad"
+        if exc.msg.startswith("Unterminated") or exc.pos >= len(text.rstrip()) - 5:
+            return "more", ""
+        return "bad", " ".join(text[max(0, exc.pos - 40):exc.pos + 40].split())
+    return "bad", ""
 
 
 class Desk:
@@ -81,8 +84,11 @@ class Desk:
         with self.lock:
             if not self.ask or self.ask["id"] != number:
                 raise GenerateError("This answer belongs to an earlier message.")
-            kind = state("".join([*self.pieces, piece]))
+            kind, place = state("".join([*self.pieces, piece]))
             if kind == "bad" or (kind == "more" and '"' not in piece):  # any chat text fits inside an unfinished string
+                if place and not self.pieces and piece.lstrip().startswith("{"):
+                    raise GenerateError(f"Copilot made a typing mistake in its answer, often a missing quotation mark or comma, near this text: {place} "
+                                        "Correct it in the box and select Use this answer again, or ask Copilot to write the answer again.")
                 raise GenerateError("This text cannot be used. In Copilot, use the copy button of the code block that starts with { and paste that. If it still fails, select Start this answer again and ask Copilot to write the answer again."
                                     if self.pieces else "This is not the answer the app needs. In Copilot, use the copy button of the code block that starts with { and paste that.")
             self.pieces.append(piece)

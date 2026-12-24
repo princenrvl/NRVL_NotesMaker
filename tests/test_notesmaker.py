@@ -1139,7 +1139,11 @@ def test_copy_and_paste_in_pieces():
         desk.give(ask["id"], "Here are your notes!")
     answer = json.dumps({"title": r"A \frac{1}{2} {b}", "sections": []})
     for cut in range(1, len(answer)):
-        assert paste.state(answer[:cut]) == "more", answer[:cut]
+        assert paste.state(answer[:cut])[0] == "more", answer[:cut]
+    slip = answer.replace('"title": "', '"title": ')  # Copilot sometimes forgets the opening quote
+    assert gen.read_json(slip) == json.loads(answer) and paste.state(slip)[0] == "done" and paste.state(slip[:-3])[0] == "more"
+    with pytest.raises(gen.GenerateError, match='near this text: {"title" "A '):
+        desk.give(ask["id"], answer.replace('"title":', '"title"'))
     assert desk.give(ask["id"], "```json\r\n" + answer[:14] + "\r\n```") == "more" and desk.show()["pieces"] == 1
     for wrong in ('x", and here is the rest of the notes', "Sorry, I cannot do that"):
         with pytest.raises(gen.GenerateError, match="Start this answer again"):
