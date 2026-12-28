@@ -1,5 +1,6 @@
 """Try the installed Windows app the way a person uses it: open, check the window, make notes with a stand-in for Copilot, quit.
 Usage: python win/try_installed.py path\\to\\NRVL_NotesMaker.exe folder_for_the_screenshot path\\to\\NRVL_NotesMaker-Setup.exe"""
+import atexit
 import hashlib
 import http.cookiejar
 import json
@@ -21,6 +22,8 @@ answer = {"title": "Café notes", "sections": [{"title": "Plants", "source_ids":
 fake = Path(tempfile.mkdtemp())
 (fake / "answer.json").write_text(json.dumps(answer), encoding="utf-8")
 (fake / "copilot.cmd").write_text('@findstr /C:"SOURCE BEGINS" >nul || exit /b 3\r\n@type "%~dp0answer.json"\r\n')
+# After a failed check the open app would keep the build step waiting, and its log would be lost.
+atexit.register(subprocess.run, ["taskkill", "/F", "/T", "/IM", Path(exe).name], capture_output=True)
 app = subprocess.Popen([exe], env={**os.environ, "PATH": f"{fake};{os.environ['PATH']}"})
 note = data / "address"
 for _ in range(60):

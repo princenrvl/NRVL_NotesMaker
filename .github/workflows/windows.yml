@@ -33,10 +33,11 @@ jobs:
       - name: Build
         run: ./win/build.ps1 -Pandoc $env:PANDOC
       - name: Install and try
+        timeout-minutes: 8
         run: |
           Start-Process dist/NRVL_NotesMaker-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER" -Wait
           $exe = (Get-ChildItem "$env:LOCALAPPDATA/Programs/NRVL_NotesMaker/NRVL_NotesMaker.exe").FullName
-          python win/try_installed.py $exe shots dist/NRVL_NotesMaker-Setup.exe
+          python -u win/try_installed.py $exe shots dist/NRVL_NotesMaker-Setup.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
