@@ -13,6 +13,7 @@
 [data-theme=dark]{color-scheme:dark;--bg:#15191b;--soft:#1f2527;--ink:#e6eaea;--quiet:#a9b3b6;--line:#3a4447;--accent:#5fc9bd;--tint:#1c312f;--alert:#ff9d92;--on:#10201e;--intuition:#5fc9bd;--analogy:#b5d67a;--definition:#c4b0fa;--caution:#ffb08a;--takeaway:#f3a6cf;--worked:#9cc4ff}
 *{box-sizing:border-box}
 html{scroll-padding-top:4.5rem}
+@media screen{html{font-size:clamp(100%,60% + .5vw,175%)}}/* a wider window also gets larger text, so lines stay readable */
 body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.6 var(--body);overflow-wrap:break-word}
 h1,h2,h3,summary,button,input,nav,.label,.source,.added,figcaption,th,.status{font-family:var(--ui)}
 h1{font-size:clamp(1.75rem,5vw,2.5rem);line-height:1.2;margin:0 0 .25rem;text-wrap:balance}
@@ -23,7 +24,7 @@ a{color:var(--accent)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:3px}
 .skip{position:absolute;left:-999px;background:var(--bg);padding:.5rem 1rem;z-index:9}.skip:focus{left:.5rem;top:.5rem}
 #bar{position:fixed;inset:0 auto auto 0;height:4px;width:0;background:var(--fade);z-index:8}
-.page{display:grid;grid-template-columns:18rem minmax(0,46rem);gap:3rem;max-width:70rem;margin:0 auto;padding:0 1.5rem}
+.page{display:grid;grid-template-columns:18rem minmax(0,1fr);gap:3rem;padding:0 1.5rem}
 nav{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:2rem 0;font-size:1rem}
 nav summary{font-weight:600;cursor:pointer;padding:.5rem 0}
 nav ol{margin:0;padding-left:1.75rem}

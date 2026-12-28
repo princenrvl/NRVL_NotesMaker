@@ -1053,6 +1053,42 @@ def test_claude_from_npm_on_windows(tmp_path, monkeypatch):
     assert gen._call("claude", "x", None, lambda s: None) == {"title": "T"}
 
 
+def test_expired_sign_in_is_renewed_from_the_app(tmp_path, monkeypatch):
+    from notesmaker import server
+    expired = "Failed to authenticate: this login reached its time limit and cannot be renewed."
+    assert "needs you to sign in" in gen._explain("claude", expired) and "codex login" in gen._explain("codex", "Not logged in")
+    client = server.app.test_client()
+    client.set_cookie(server.COOKIE, server.KEY, domain="127.0.0.1")
+    look = lambda: client.get("/api/signin/claude", base_url="http://127.0.0.1").get_json()
+    begin = lambda: client.post("/api/signin/claude", base_url="http://127.0.0.1").status_code
+    body = """import os, time
+from pathlib import Path
+here = Path(__file__).parent
+if sys.argv[1:] == ["auth", "status"]:
+    print(json.dumps({"loggedIn": (here / "in").exists()}, indent=2)); sys.exit(not (here / "in").exists())
+assert sys.argv[1:] == ["auth", "login"]
+print("visit: https://example.com/?state=SECRET")
+while not (here / "go").exists(): time.sleep(.05)
+if (here / "go").read_text() == "bad": sys.exit("Login failed: denied")
+(here / "in").touch()
+"""
+    exe = fake_command(tmp_path, "claude", body)
+    monkeypatch.setattr(tools, "find", lambda name: exe)
+    assert look() == {"signed": False, "waiting": False, "error": ""}
+    assert begin() == 200 and look()["waiting"]
+    first = server.login.proc
+    assert begin() == 200 and first.wait(5) is not None and look()["waiting"]  # a second click replaces the first page
+    (tmp_path / "go").write_text("bad")
+    end = wait_for(lambda: (s := look()) and not s["waiting"] and s)
+    assert not end["signed"] and "Login failed: denied" in end["error"] and "SECRET" not in end["error"]
+    (tmp_path / "go").write_text("ok")
+    assert begin() == 200
+    assert wait_for(lambda: (s := look()) and not s["waiting"] and s) == {"signed": True, "waiting": False, "error": ""}
+    assert client.post("/api/signin/copilot", base_url="http://127.0.0.1").status_code == 404
+    monkeypatch.setattr(tools, "find", lambda name: None)
+    assert begin() == 400 and look()["signed"] is None
+
+
 # ---------- what the AI used ----------
 
 COPILOT_USE = {"totalNanoAiu": 77942000, "modelMetrics": {"m-1": {"usage": {"inputTokens": 9322, "outputTokens": 17, "cacheReadTokens": 1792, "reasoningTokens": 9}}}}

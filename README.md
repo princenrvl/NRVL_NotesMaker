@@ -1,6 +1,18 @@
-# NRVL_NotesMaker
-
-Turns teaching files into polished notes: LaTeX, interactive HTML, or both. Each run makes a teacher edition and a student edition.
+<p align="center"><img src="assets/icon.svg" width="128" alt="NRVL_NotesMaker icon"></p>
+<h1 align="center">NRVL_NotesMaker</h1>
+<p align="center"><b>Turns teaching files into polished notes: LaTeX, interactive HTML, or both.</b></p>
+<p align="center">Each run makes a teacher edition and a student edition.<br>Works with Claude, Codex, GitHub Copilot, Microsoft Copilot, a local model or a free web API.</p>
+<p align="center">
+<a href="https://github.com/princenrvl/NRVL_NotesMaker/releases/latest"><img src="https://img.shields.io/github/v/release/princenrvl/NRVL_NotesMaker?label=download&color=0f766e" alt="Download the latest release"></a>
+<img src="https://img.shields.io/badge/macOS-15%2B-111111" alt="macOS 15 or newer">
+<img src="https://img.shields.io/badge/Windows-10%20%7C%2011-111111" alt="Windows 10 or 11">
+<img src="https://img.shields.io/badge/chips-Apple%20Silicon%20%7C%20x64-111111" alt="Apple Silicon and x64">
+<a href="https://github.com/princenrvl/NRVL_NotesMaker/actions/workflows/windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/princenrvl/NRVL_NotesMaker/windows.yml?label=Windows%20build&labelColor=111111" alt="Windows build status"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f766e" alt="MIT License"></a>
+<img src="https://img.shields.io/badge/LaTeX-Overleaf%20ready-111111" alt="LaTeX files work on Overleaf">
+<img src="https://img.shields.io/badge/notes-work%20offline-111111" alt="Notes work offline">
+</p>
+<p align="center"><img src="docs/screenshot.png" alt="The app: files and options on the left, a preview of the notes on the right"></p>
 
 ## Install the Mac app
 
@@ -58,9 +70,13 @@ You need only one of these.
 | Claude | Your Claude plan | Anthropic | The `claude` command, signed in |
 | Codex | Your ChatGPT plan | OpenAI | The `codex` command, signed in |
 | GitHub Copilot | Your Copilot plan | GitHub | The `copilot` command, signed in |
-| Copilot app (copy and paste) | Free with limits | Microsoft | A Microsoft Copilot account; you copy and paste |
+| Copilot copy and paste | Free with limits | Microsoft | A Microsoft Copilot account; you copy and paste |
 | Local model | Free | Nowhere, it stays on your computer | Ollama, LM Studio or `llama-server` |
 | Free web API | Free within the service's limits | The service you choose | An API key from Google Gemini, Groq or OpenRouter |
+
+**Signing in to Claude or Codex**
+
+When the sign-in is missing or has run out, the app shows **Sign in to Claude** or **Sign in to ChatGPT**. Select it and finish in your browser. The app then continues by itself. It never sees your password.
 
 **GitHub Copilot**
 
@@ -72,11 +88,11 @@ GitHub Copilot has a command that NRVL_NotesMaker can start by itself. It works 
 
 The app starts it with no tools, so it cannot read your files or run commands. Copilot keeps its own record of each session in the `.copilot` folder of your user.
 
-**Copilot app (copy and paste)**
+**Copilot copy and paste**
 
 The Copilot app that is part of Windows does not let other programs use it, so you carry the text yourself:
 
-1. Choose **Copilot app (copy and paste)** and select **Generate notes**.
+1. Choose **Copilot copy and paste** and select **Generate notes**.
 2. Select **Open Copilot** and start a new chat. On a Mac, or without the app, the Copilot website opens.
 3. Copy each message into Copilot and send it, in order.
 4. Use the copy button of Copilot's code block, paste the answer into NRVL_NotesMaker and select **Use this answer**.
@@ -182,7 +198,7 @@ Anything the AI contributed is labelled **Added**. Unreadable source content is 
 - **GitHub Copilot:** AI credits.
 - **Codex:** tokens only. It does not report its model or a cost.
 - **Local models and web APIs:** what the server reports.
-- **Copilot app (copy and paste):** an estimate from the length of the text.
+- **Copilot copy and paste:** an estimate from the length of the text.
 
 The app cannot show how much of your plan is left.
 

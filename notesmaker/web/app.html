@@ -10,40 +10,39 @@
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.6 var(--ui);overflow-wrap:break-word}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-header{display:flex;align-items:center;gap:.75rem;padding:1rem 1.5rem;flex-wrap:wrap}
-header img{width:40px;height:40px}h1{font-size:1.25rem;margin:0;flex:1}
+header{display:flex;align-items:center;gap:.5rem .75rem;padding:.6rem 1.5rem;flex-wrap:wrap}
+header img{width:40px;height:40px}h1{font-size:1.25rem;margin:0 auto 0 0}
 h2{font-size:1.1rem;margin:0 0 .75rem}
-ol.steps{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;list-style:none;margin:0;padding:0 1.5rem 1rem;color:var(--quiet)}
+ol.steps{display:flex;flex-wrap:wrap;gap:.25rem 1rem;list-style:none;margin:0;padding:0;color:var(--quiet)}
 .steps [aria-current]{color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:.35em;text-decoration-thickness:2px}
-main{display:grid;grid-template-columns:22rem minmax(0,1fr);gap:1.5rem;padding:0 1.5rem 1.5rem;align-items:start}
+main{display:grid}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1.25rem}
-.card+.card{margin-top:1rem}
 button,.btn{font:inherit;display:inline-block;padding:.55rem .95rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
 button:hover:not(:disabled),.btn:hover{background:var(--tint)}
 button:disabled{color:var(--quiet);border-color:var(--line);cursor:not-allowed}
 .main{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}.main:hover:not(:disabled){background:var(--accent);filter:brightness(.9)}
 .main:disabled{background:var(--bg);color:var(--quiet)}
-#drop{border:2px dashed var(--quiet);border-radius:8px;padding:1.5rem 1rem;text-align:center}
-#drop.over{border-color:var(--accent);background:var(--tint)}#drop p{margin:0 0 .75rem}
+#drop{border:2px dashed var(--quiet);border-radius:8px;padding:.75rem 1rem;text-align:center}
+#drop.over{border-color:var(--accent);background:var(--tint)}#drop p{margin:0 0 .5rem}
 .small{color:var(--quiet);margin:.5rem 0 0}
 ul.files{list-style:none;margin:1rem 0 0;padding:0}.files li{padding:.6rem 0;border-top:1px solid var(--line)}
 .files strong{display:block}.bad{color:var(--alert)}
-fieldset{border:0;margin:0 0 1rem;padding:0}legend{font-weight:600;padding:0;margin-bottom:.25rem}
+fieldset{border:0;margin:0 0 .6rem;padding:0}legend{font-weight:600;padding:0}
 fieldset label{display:inline-flex;gap:.4rem;align-items:center;margin-right:1rem;padding:.25rem 0}input[type=radio],input[type=checkbox]{accent-color:var(--accent);width:1.1rem;height:1.1rem}
 #logo img{max-height:4rem;max-width:12rem;background:#fff;display:block;margin:.5rem 0}
 .field{display:block;font-weight:600;margin:0 0 .75rem}.field input,.field select{display:block;width:100%;margin-top:.25rem;font:inherit;padding:.5rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}
 #more{margin-bottom:1rem}#more #find{margin:.75rem 0}
-.notice{background:var(--tint);border-radius:6px;padding:.6rem .8rem;margin:0 0 1rem}
+.notice{background:var(--tint);border-radius:6px;padding:.6rem .8rem;margin:0 0 .6rem}#signin:has(#s-text[hidden]){background:none;padding:0}
 .row{display:flex;flex-wrap:wrap;gap:.5rem}
 #clock,#used{margin:0 0 1rem;padding:.75rem 1rem;border:1px solid var(--line);border-radius:8px}#clock h3,#used h3{font-size:1rem;margin:0}
-#used p{margin:0}#used dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.15rem 1rem;margin:.5rem 0 0}#used dl:empty{display:none}#used dt{color:var(--quiet)}#used dd{margin:0;font-variant-numeric:tabular-nums}
-#paste{border:2px solid var(--accent)}#paste[hidden]+.card{margin-top:0}#paste ol{margin:0;padding-left:1.4rem}#paste li{margin:0 0 1rem}#paste textarea{display:block;width:100%;height:9rem;margin:.5rem 0;font:1rem/1.4 var(--mono);padding:.5rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}
-#clock p{margin:0;font-variant-numeric:tabular-nums}#clock ul{margin:.5rem 0 0;padding:0;list-style:none}#clock ul:empty,#clock li:only-child{display:none}
+#used p{margin:0}#used button{margin-top:.4rem;padding:.2rem .75rem}#u-list{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.15rem 1rem;margin:.5rem 0 0}#u-list dt{color:var(--quiet)}#u-list dd{margin:0;font-variant-numeric:tabular-nums}
+#paste{border:2px solid var(--accent)}#paste ol{margin:0;padding-left:1.4rem}#paste li{margin:0 0 1rem}#paste textarea{display:block;width:100%;height:9rem;margin:.5rem 0;font:1rem/1.4 var(--mono);padding:.5rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}
+#clock p{margin:0;font-variant-numeric:tabular-nums}#t-old{margin:1rem 0;padding:0;list-style:none}#t-old li:only-child{display:none}
 progress{width:100%;height:.75rem;accent-color:var(--accent);margin-top:1rem}
 .error{border:1px solid var(--alert);color:var(--alert);border-radius:6px;padding:.6rem .8rem;margin:1rem 0 0;white-space:pre-wrap}
 .bar{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between;margin-bottom:1rem}
 [role=tablist]{display:flex;flex-wrap:wrap;gap:.25rem}[role=tab][aria-selected=true],[role=tab][aria-selected=true]:hover:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
-.view{height:calc(100vh - 20rem);min-height:28rem;border:1px solid var(--line);border-radius:6px;overflow:auto;background:#fff}
+.view{border:1px solid var(--line);border-radius:6px;overflow:auto;background:#fff}
 iframe{width:100%;height:100%;border:0;display:block}
 pre{margin:0;padding:1rem;font:1rem/1.5 var(--mono);white-space:pre-wrap;color:#1c2326}
 .edit{padding:0 1.25rem 1.25rem;background:var(--card);color:var(--ink);min-height:100%}
@@ -57,69 +56,89 @@ pre{margin:0;padding:1rem;font:1rem/1.5 var(--mono);white-space:pre-wrap;color:#
 .edit fieldset,.blk .row{min-width:0}
 .redo{background:var(--tint);border-radius:6px;padding:.75rem;margin:.75rem 0}
 .make{padding:1.25rem;background:var(--card);color:var(--ink);min-height:100%}.make .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:0 1rem}.make fieldset label{display:flex;align-items:flex-start}
-.make input[type=checkbox]{accent-color:var(--accent);width:1.1rem;height:1.1rem;margin:.3rem 0 0;flex:none}.make h2{margin-top:1.5rem}.make iframe{height:36rem;border:1px solid var(--line);margin-top:1rem;background:#fff}
+.make input[type=checkbox]{accent-color:var(--accent);width:1.1rem;height:1.1rem;margin:.3rem 0 0;flex:none}.make h2{margin-top:1.5rem}.make iframe{height:max(36rem,70vh);border:1px solid var(--line);margin-top:1rem;background:#fff}
 .empty{padding:1.5rem;color:#1c2326;font-family:var(--body);font-size:1.0625rem;max-width:40rem}.empty h2{font-family:var(--ui)}
 
-dialog{max-width:min(26rem,calc(100vw - 2rem));padding:1.75rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-align:center}#shelf{width:min(40rem,calc(100vw - 2rem));max-width:none;text-align:left}#s-list{max-height:50vh;overflow:auto;margin:0 0 1rem}#s-list li{display:grid;grid-template-columns:1fr auto;gap:0 1rem;align-items:center}#s-list button{grid-column:2;grid-row:1/3}#update{width:min(40rem,calc(100vw - 2rem));max-width:none;text-align:left}#u-news{max-height:45vh;overflow:auto;margin:1rem 0;padding:0 1rem;border:1px solid var(--line);border-radius:8px}#u-news h3{font-size:1rem}#u-bar{width:100%}dialog::backdrop{background:#0008}dialog a{color:var(--accent)}
+dialog{max-width:min(26rem,calc(100vw - 2rem));padding:1.75rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-align:center}#shelf{width:min(max(40rem,50vw),calc(100vw - 2rem));max-width:none;text-align:left}#s-list{max-height:50vh;overflow:auto;margin:0 0 1rem}#s-list li{display:grid;grid-template-columns:1fr auto;gap:0 1rem;align-items:center}#s-list button{grid-column:2;grid-row:1/3}#update,#export,#brand,#model-box,#use-box{width:min(max(40rem,50vw),calc(100vw - 2rem));max-width:none;text-align:left}#u-news{max-height:45vh;overflow:auto;margin:1rem 0;padding:0 1rem;border:1px solid var(--line);border-radius:8px}#u-news h3{font-size:1rem}#u-bar{width:100%}dialog::backdrop{background:#0008}dialog a{color:var(--accent)}
 details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:0 1rem 1rem}header,ol.steps{padding-left:1rem;padding-right:1rem}.view{height:75vh}}
+/* The app fits its window without scrolling. Long texts, such as the notes, move inside their own box. A column scrolls only when the window is too small for it. */
+body{height:100vh;display:flex;flex-direction:column}main{flex:1;min-height:0;gap:.75rem;padding:0 1.25rem 1rem;align-items:stretch;grid-template-columns:clamp(39rem,38vw,46rem) minmax(0,1fr)}
+header button{padding:.4rem .7rem}main>div{position:relative;min-height:0;overflow:auto;padding:4px}#setup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;align-content:start}#out{display:flex;flex-direction:column}
+.card{padding:.8rem 1rem}.card+.card{margin-top:0}#h-opt+fieldset{margin-top:0}#side{display:none}#side [aria-pressed=true]{background:var(--tint);border-color:var(--accent);color:var(--accent);font-weight:600}
+#out>.card{flex:none}#out>#pre{flex:1 1 auto;min-height:20rem;display:flex;flex-direction:column}.view{position:relative;flex:1;height:auto;min-height:0}.view>iframe{position:absolute;inset:0}#paste:not([hidden])~#pre{display:none}
+#setup>[aria-labelledby=h-up]{display:flex;flex-direction:column}#setup>.card>*{flex:none}#setup #files{flex:0 1 auto;min-height:4.5rem;max-height:14rem;overflow:auto;margin-top:.5rem}#files:empty{display:none}
+#files li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 .5rem;align-items:center}#files li>*{grid-column:1}#files li>button{grid-column:2;grid-row:1/span 2}
+#clock,#used{padding:.4rem .75rem;margin:.5rem 0 0}#setup fieldset label{margin-right:.3rem;padding:.1rem 0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#export{max-height:calc(100vh - 1rem)}#checks{display:grid;gap:0 1.5rem}#checks ul{margin:.25rem 0;max-height:6rem;overflow:auto}#checks p{margin:.25rem 0}#more-open{padding:.25rem .75rem}#checks details{min-width:0}
+@media(min-width:700px){#export{width:min(66rem,calc(100vw - 2rem));padding:1.25rem 1.75rem}#checks{grid-template-columns:1fr 1fr}html{font-size:clamp(100%,min(60% + .5vw,2.1vh),175%)}#setup>[aria-labelledby=h-up]{min-height:0}}/* a bigger window also gets larger text */
+@media(max-width:1239px){#side{display:flex}ol.steps{display:none}main{grid-template-columns:minmax(0,1fr)}body[data-side=setup] #out,body[data-side=notes] #setup{display:none}}
+@media(max-width:699px){#setup{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
-<body>
+<body data-side="setup">
 <header><img src="/icon.svg" alt=""><h1>NRVL_NotesMaker <span class="small">@VERSION@</span></h1>
-<button id="mine">My notes</button><button id="about">About</button><button id="theme" aria-pressed="false">Dark theme</button><button id="quit">Quit</button></header>
 <ol class="steps" id="steps"><li>1 Upload</li><li>2 Options</li><li>3 Generate</li><li>4 Preview</li><li>5 Export</li></ol>
+<div class="row" id="side" role="group" aria-label="Show"><button id="to-setup">Options</button><button id="to-notes">Notes</button></div>
+<button id="mine">My notes</button><button id="about">About</button><button id="theme" aria-pressed="false">Dark theme</button><button id="quit">Quit</button></header>
 <p class="notice" id="newer" role="status" style="margin:0 1.5rem 1rem" hidden></p>
 <main>
-<div>
-<section class="card" aria-labelledby="h-up"><h2 id="h-up">Upload</h2>
+<div id="setup">
+<section class="card" aria-labelledby="h-up"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:.5rem"><h2 id="h-up" style="margin:0">Upload</h2><button id="brand-open">Your branding</button></div>
 <div id="drop"><p>Drop files here</p><button id="pick">Choose files</button><input id="file" type="file" multiple hidden></div>
-<p class="small">PPTX, DOCX, DOC, PDF, TXT, MD, HTML, IPYNB, CSV, RTF, code, scanned PDFs and photos. Several files make one set of notes.</p>
-<ul class="files" id="files"></ul><p class="small" id="reading" role="status"></p></section>
-<section class="card" aria-labelledby="h-opt"><h2 id="h-opt">Options</h2>
+<p class="small">Slides, Word, PDF, text, web pages, notebooks, data, code, photos. Several files make one set of notes.</p>
+<ul class="files" id="files"></ul><p class="small" id="reading" role="status"></p>
+<div id="clock"><h3>Time taken</h3><p id="t-now">Not started yet.</p></div>
+<div id="used"><h3>AI used</h3><p id="u-now">Shown after the first AI answer.</p><button id="u-open" hidden>Details</button></div>
+</section>
+<section class="card" aria-labelledby="h-opt"><h2 id="h-opt" class="sr">Options</h2>
 <fieldset><legend>Output</legend>
 <label><input type="radio" name="output" value="both" checked>Both</label><label><input type="radio" name="output" value="latex">LaTeX</label><label><input type="radio" name="output" value="html">HTML</label></fieldset>
-<fieldset><legend>Images</legend><label><input type="checkbox" id="images" aria-describedby="i-help">Add free images from the web</label>
-<p class="small" id="i-help">Only public domain and CC0 images from Wikimedia Commons, with credits on the last page. The AI picks them, which adds two short AI calls.</p></fieldset>
+<fieldset><legend class="sr">Images</legend><label><input type="checkbox" id="images" aria-describedby="i-help">Add free web images</label>
+<p class="small" id="i-help" style="margin:0">Free to reuse. Two more AI calls.</p></fieldset>
 <fieldset><legend>AI provider</legend>
-<label><input type="radio" name="provider" value="claude" checked>Claude</label><label><input type="radio" name="provider" value="codex">Codex</label><label><input type="radio" name="provider" value="copilot">GitHub Copilot</label><label><input type="radio" name="provider" value="paste">Copilot app (copy and paste)</label><label><input type="radio" name="provider" value="local">Local model</label><label><input type="radio" name="provider" value="api">Free web API</label></fieldset>
+<label><input type="radio" name="provider" value="claude" checked>Claude</label><label><input type="radio" name="provider" value="codex">Codex</label><label><input type="radio" name="provider" value="copilot">GitHub Copilot</label><label><input type="radio" name="provider" value="paste">Copilot copy and paste</label><label><input type="radio" name="provider" value="local">Local model</label><label><input type="radio" name="provider" value="api">Free web API</label></fieldset>
+<p id="p-more" hidden style="margin:0 0 .6rem"><button id="more-open"></button></p>
+<div class="notice" id="signin" hidden><p id="s-text" role="status" style="margin:0 0 .6rem"></p><button id="s-go"></button></div>
+<p class="notice" id="notice"></p>
+<div class="row"><button class="main" id="go" disabled>Generate notes</button><button id="cancel" hidden>Cancel</button></div>
+<progress id="prog" max="1" value="0" hidden aria-label="Progress"></progress><p class="small" id="msg" role="status"></p>
+<div class="error" id="err" role="alert" hidden></div></section>
+</div>
+<div id="out">
+<section class="card" id="paste" aria-labelledby="h-paste" hidden></section>
+<section class="card" id="pre" aria-labelledby="h-pre"><div class="bar"><h2 id="h-pre" style="margin:0">Preview</h2>
+<div role="tablist" aria-label="Preview type"><button role="tab" id="t-html" aria-controls="view" aria-selected="true">HTML</button><button role="tab" id="t-tex" aria-controls="view" aria-selected="false" tabindex="-1">LaTeX</button><button role="tab" id="t-pdf" aria-controls="view" aria-selected="false" tabindex="-1">PDF</button><button role="tab" id="t-cards" aria-controls="view" aria-selected="false" tabindex="-1">Flashcards</button><button role="tab" id="t-practice" aria-controls="view" aria-selected="false" tabindex="-1">Quiz</button><button role="tab" id="t-sheet" aria-controls="view" aria-selected="false" tabindex="-1">Revision sheet</button><button role="tab" id="t-edit" aria-controls="view" aria-selected="false" tabindex="-1">Edit</button><button role="tab" id="t-paper" aria-controls="view" aria-selected="false" tabindex="-1">Question paper</button><button role="tab" id="t-notebook" aria-controls="view" aria-selected="false" tabindex="-1">Notebook</button></div>
+<fieldset style="margin:0"><legend class="small" style="float:left;margin:.25rem .75rem 0 0">Edition</legend>
+<label><input type="radio" name="edition" value="teacher" checked>Teacher</label><label><input type="radio" name="edition" value="student">Student</label></fieldset><button class="main" id="ex-open" hidden>Export</button></div>
+<div class="view" id="view" role="tabpanel" tabindex="0" aria-labelledby="t-html"></div>
+<p class="error" id="unsaved" hidden>You have unsaved changes in the Edit tab. The preview and downloads do not include them yet.</p>
+</section>
+</div>
+</main>
+<dialog id="export" aria-labelledby="h-export"><h2 id="h-export">Export</h2><div class="row" id="buttons"></div>
+<div id="aids"><h2 style="margin-top:1rem">For students</h2><div class="row" id="aidrow"></div>
+<p class="small">The quiz and flashcards include the answers to the app's own quiz questions, never the solutions to questions in your files. The .txt is only for Anki, a separate flashcard app: use File, then Import.</p></div>
+<p class="small">The student edition leaves out speaker notes, quiz answers and solutions to questions in your files. Everything is also saved in <span id="where"></span></p>
+<div id="checks"><details id="cov"><summary></summary><div></div></details>
+<details id="warn"><summary></summary><ul></ul></details></div>
+<form method="dialog" style="margin-top:1rem"><button>Close</button></form></dialog>
+<dialog id="brand" aria-labelledby="h-brand"><h2 id="h-brand">Your branding (optional)</h2>
+<label class="field">College or school<input id="b-college" maxlength="120"></label>
+<label class="field">Course<input id="b-course" maxlength="120" placeholder="DS101 Machine Learning"></label>
+<label class="field">Your name<input id="b-teacher" maxlength="120"></label>
+<div id="logo"><div class="row"><button id="b-pick">Choose logo</button><button id="b-remove" hidden>Remove logo</button></div><img id="b-img" alt="Your logo" hidden></div>
+<input id="b-file" type="file" accept="image/png,image/jpeg" hidden>
+<p class="small" id="b-msg" role="status">Shown at the top of new notes. Saved on this computer, not sent to the AI.</p><form method="dialog"><button>Close</button></form></dialog>
+<dialog id="model-box" aria-labelledby="h-more"><h2 id="h-more">Choose a model</h2>
 <div id="more" hidden>
 <div id="only-api"><label class="field">Service<select id="service"><option value="gemini">Google Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter (free models)</option><option value="">Other address</option></select></label>
 <label class="field" id="f-address" hidden>API address<input id="address" type="url" placeholder="https://example.com/v1" autocomplete="off" spellcheck="false"></label>
 <label class="field">API key<input id="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="keyhelp"></label>
 <p class="small" id="keyhelp"><span id="getkey"></span> The key stays in this page until you close or reload it. The app never saves it.</p></div>
 <button id="find">Find models</button><label class="field" id="f-model" hidden>Model<select id="model"></select></label><p class="small" id="found" role="status"></p></div>
-<div id="clock"><h3>Time taken</h3><p id="t-now">Starts when you select Generate notes.</p><ul class="small" id="t-old"></ul></div>
-<div id="used"><h3>AI used</h3><p id="u-now">Shown after the first AI answer.</p><dl id="u-list"></dl></div>
-<details id="brand" style="margin:0 0 1rem"><summary>Your branding (optional)</summary>
-<label class="field" style="margin-top:.75rem">College or school<input id="b-college" maxlength="120"></label>
-<label class="field">Course<input id="b-course" maxlength="120" placeholder="DS101 Machine Learning"></label>
-<label class="field">Your name<input id="b-teacher" maxlength="120"></label>
-<div id="logo"><div class="row"><button id="b-pick">Choose logo</button><button id="b-remove" hidden>Remove logo</button></div><img id="b-img" alt="Your logo" hidden></div>
-<input id="b-file" type="file" accept="image/png,image/jpeg" hidden>
-<p class="small" id="b-msg" role="status">Shown at the top of new notes. Saved on this computer, not sent to the AI.</p></details>
-<p class="notice" id="notice"></p>
-<div class="row"><button class="main" id="go" disabled>Generate notes</button><button id="cancel" hidden>Cancel</button></div>
-<progress id="prog" max="1" value="0" hidden aria-label="Progress"></progress><p class="small" id="msg" role="status"></p>
-<div class="error" id="err" role="alert" hidden></div></section>
-</div>
-<div>
-<section class="card" id="paste" aria-labelledby="h-paste" hidden></section>
-<section class="card" aria-labelledby="h-pre"><h2 id="h-pre">Preview</h2>
-<div class="bar">
-<div role="tablist" aria-label="Preview type"><button role="tab" id="t-html" aria-controls="view" aria-selected="true">HTML</button><button role="tab" id="t-tex" aria-controls="view" aria-selected="false" tabindex="-1">LaTeX</button><button role="tab" id="t-pdf" aria-controls="view" aria-selected="false" tabindex="-1">PDF</button><button role="tab" id="t-cards" aria-controls="view" aria-selected="false" tabindex="-1">Flashcards</button><button role="tab" id="t-practice" aria-controls="view" aria-selected="false" tabindex="-1">Quiz</button><button role="tab" id="t-sheet" aria-controls="view" aria-selected="false" tabindex="-1">Revision sheet</button><button role="tab" id="t-edit" aria-controls="view" aria-selected="false" tabindex="-1">Edit</button><button role="tab" id="t-paper" aria-controls="view" aria-selected="false" tabindex="-1">Question paper</button><button role="tab" id="t-notebook" aria-controls="view" aria-selected="false" tabindex="-1">Notebook</button></div>
-<fieldset style="margin:0"><legend class="small" style="float:left;margin:.25rem .75rem 0 0">Edition</legend>
-<label><input type="radio" name="edition" value="teacher" checked>Teacher</label><label><input type="radio" name="edition" value="student">Student</label></fieldset></div>
-<div class="view" id="view" role="tabpanel" tabindex="0" aria-labelledby="t-html"></div>
-<p class="error" id="unsaved" hidden>You have unsaved changes in the Edit tab. The preview and downloads do not include them yet.</p>
-<div id="export" hidden style="margin-top:1rem"><h2>Export</h2><div class="row" id="buttons"></div>
-<div id="aids"><h2 style="margin-top:1rem">For students</h2><div class="row" id="aidrow"></div>
-<p class="small">The quiz and flashcards include the answers to the app's own quiz questions, never the solutions to questions in your files. The .txt is only for Anki, a separate flashcard app: use File, then Import.</p></div>
-<p class="small">The student edition leaves out speaker notes, quiz answers and solutions to questions in your files. Everything is also saved in <span id="where"></span></p>
-<details id="cov"><summary></summary><div></div></details>
-<details id="warn"><summary></summary><ul></ul></details></div></section>
-</div>
-</main>
+<form method="dialog"><button class="main">Done</button></form></dialog>
+<dialog id="use-box" aria-labelledby="h-use"><h2 id="h-use">AI used</h2><dl id="u-list"></dl><ul class="small" id="t-old" aria-label="Earlier runs"></ul>
+<form method="dialog"><button>Close</button></form></dialog>
 <dialog id="shelf" aria-labelledby="h-shelf"><h2 id="h-shelf">My notes</h2>
 <label class="field">Search<input id="s-find" type="search" autocomplete="off"></label><p class="small" id="s-msg" role="status"></p><ul class="files" id="s-list"></ul>
 <form method="dialog"><button>Close</button></form></dialog>
@@ -136,7 +155,10 @@ const $ = id => document.getElementById(id), radio = n => document.querySelector
 let tools = {}, job = null, rounds = null, ready = false, busy = false, result = null, tab = 'html', picked = [], dirty = false, editor = null, makers = {};
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const step = n => [...$('steps').children].forEach((li, i) => i === n - 1 ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current'));
-const fail = m => { $('err').textContent = m || ''; $('err').hidden = !m; };
+const side = name => { document.body.dataset.side = name; $('to-setup').setAttribute('aria-pressed', name === 'setup'); $('to-notes').setAttribute('aria-pressed', name === 'notes'); };  // small windows show one side at a time
+$('to-setup').onclick = () => side('setup'); $('to-notes').onclick = () => side('notes'); side('setup');
+$('ex-open').onclick = () => $('export').showModal(); $('u-open').onclick = () => $('use-box').showModal(); $('more-open').onclick = () => $('model-box').showModal(); $('brand-open').onclick = () => $('brand').showModal();
+const fail = m => { if (m) side('setup'); $('err').textContent = m || ''; $('err').hidden = !m; };
 async function api(url, opt) {
   let r; try { r = await fetch(url, opt); } catch { throw Error('The app is not running any more. Open NRVL_NotesMaker again.'); }
   const type = r.headers.get('content-type') || '', data = type.includes('json') ? await r.json() : {error: await r.text()};
@@ -144,12 +166,12 @@ async function api(url, opt) {
   return data;
 }
 const NOTICE = {
-  claude: 'The text of your files is sent to Anthropic. It uses your Claude sign-in and counts towards your plan.',
-  codex: 'The text of your files is sent to OpenAI. It uses your ChatGPT sign-in and counts towards your plan.',
-  copilot: 'The text of your files is sent to GitHub Copilot. It uses your GitHub sign-in and counts towards your Copilot plan.',
-  paste: 'You copy the text of your files into Microsoft Copilot yourself, so it is sent to Microsoft. This app needs no sign-in or key for it. Long files need several rounds.',
+  claude: 'The text of your files is sent to Anthropic and counts towards your Claude plan.',
+  codex: 'The text of your files is sent to OpenAI and counts towards your ChatGPT plan.',
+  copilot: 'The text of your files is sent to GitHub Copilot and counts towards your Copilot plan.',
+  paste: 'You paste the text of your files into Microsoft Copilot, so it is sent to Microsoft. Long files need several rounds.',
   local: 'The text of your files stays on this computer. A local model is slower and makes more mistakes, so check the notes with care.',
-  api: 'The text of your files is sent to the service you choose. Free services may use or review it: Google says it does for free Gemini use. Do not send private or student data.'};
+  api: 'The text of your files is sent to the service you choose. Free services, such as free Gemini, may use or review it. Do not send private or student data.'};
 const KEYS = {gemini: 'aistudio.google.com', groq: 'console.groq.com', openrouter: 'openrouter.ai'};
 const service = () => $('service').value || $('address').value.trim();
 function pickModel(list) {
@@ -185,11 +207,37 @@ function sync() {
   ['service', 'address', 'key', 'model', 'find', 'images'].forEach(i => { $(i).disabled = busy; });
   $('cancel').hidden = !busy; $('pick').disabled = busy;
   document.querySelectorAll('[name=output],[name=provider]').forEach(i => { i.disabled = busy; });
+  drawSign(); $('p-more').hidden = !web; $('more-open').disabled = busy; $('more-open').textContent = $('model').value ? `Model: ${JSON.parse($('model').value).model}` : 'No model yet: choose one';
   if (!busy) fail(missing ? `The ${radio('provider')} command was not found on this computer. Install it and sign in, or choose another provider. The README explains how.` : '');
 }
+// Claude and Codex keep their own sign-in. When it has run out, one button renews it and the notes go on.
+const ACCOUNT = {claude: 'Claude', codex: 'ChatGPT'};
+let signed = {}, waiting = '', signNote = '', again = null, signs = 0;
+function drawSign() {
+  const p = radio('provider'), wait = waiting === p;
+  $('signin').hidden = busy || !ACCOUNT[p] || !tools[p] || !(wait || signed[p] === false);
+  const text = wait ? `Finish the sign-in in your browser. ${again ? 'Your notes then continue by themselves.' : 'This page then continues by itself.'}` : signNote || (again ? 'Your notes continue after the sign-in. Finished parts are kept.' : '');
+  if ($('s-text').textContent !== text) $('s-text').textContent = text; $('s-text').hidden = !text;
+  $('s-go').textContent = wait ? 'Open the sign-in page again' : `Sign in to ${ACCOUNT[p]}`;
+}
+async function account() {
+  const p = radio('provider'); if (!ACCOUNT[p] || !tools[p] || busy || waiting) return;
+  try { const s = await api('/api/signin/' + p); if (!waiting) { signed[p] = s.signed; drawSign(); } } catch { /* Generate notes reports it */ }
+}
+async function signIn() {
+  const p = radio('provider'), mine = ++signs; waiting = p; signNote = ''; drawSign(); side('setup'); $('signin').scrollIntoView({block: 'nearest'});
+  try {
+    await api('/api/signin/' + p, {method: 'POST'});
+    let s; do { await new Promise(r => setTimeout(r, 1000)); s = await api('/api/signin/' + p); if (mine !== signs) return; } while (s.waiting);
+    signNote = s.error; signed[p] = !s.error;
+  } catch (e) { if (mine !== signs) return; signNote = e.message; signed[p] = false; }
+  waiting = ''; drawSign();
+  const next = again; if (signed[p] && next && !busy && !dirty && radio('provider') === p) run(...next);
+}
+$('s-go').onclick = signIn; addEventListener('focus', account);
 $('images').onchange = sync;
-document.querySelectorAll('[name=provider]').forEach(i => i.onchange = () => { provider(); sync(); });
-api('/api/status').then(t => { tools = t; if (!t.claude) document.querySelector(t.codex ? '[value=codex]' : t.copilot ? '[value=copilot]' : '[value=local]').checked = true; provider(); sync();
+document.querySelectorAll('[name=provider]').forEach(i => i.onchange = () => { again = null; signNote = ''; provider(); sync(); account(); if (radio('provider') === 'api') $('model-box').showModal(); });
+api('/api/status').then(t => { tools = t; if (!t.claude) document.querySelector(t.codex ? '[value=codex]' : t.copilot ? '[value=copilot]' : '[value=local]').checked = true; provider(); sync(); account();
   if (!t.pandoc) fail('Pandoc is missing. It is needed for Word, HTML, Markdown and notebook files, and for equations. Get it from pandoc.org/installing.html'); }).catch(e => fail(e.message));
 
 async function load(list) {
@@ -254,7 +302,8 @@ function clock(j, body) {  // the AI time includes waiting for its server, which
 }
 const count = n => Math.round(n).toLocaleString('en'), tokens = u => `${u.estimated ? 'about ' : ''}${count(u.input)} tokens in, ${count(u.output || 0)} out`;
 function used(u, provider) {
-  $('u-now').hidden = u.calls > 0;
+  $('u-open').hidden = !u.calls;
+  $('u-now').textContent = !u.calls ? 'Shown after the first AI answer.' : u.input == null ? 'Tokens not reported' : tokens(u);
   if (!u.calls) return $('u-list').replaceChildren();
   const about = u.estimated ? 'about ' : '', small = n => n < 0.01 ? n.toFixed(4) : n.toFixed(2), rows = [['Model', u.models.join(', ') || 'Not reported'], ['AI calls', count(u.calls)]];
   if (u.input == null) rows.push(['Tokens', 'Not reported']);
@@ -272,7 +321,7 @@ let asked = '';
 function paste(p, id) {  // drawn again only for a new message or a new piece, so that nothing the user typed is lost
   const now = p ? `${p.id}/${p.pieces}` : '';
   if (now === asked) return;
-  asked = now; $('paste').hidden = !p;
+  asked = now; $('paste').hidden = !p; if (p) side('notes');
   if (!p) return $('paste').replaceChildren();
   const post = (action, data) => api(`/api/paste/${id}/${action}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
   const status = el('p', '', 'small'), ol = el('ol'), row = (...b) => { const r = el('div', null, 'row'); r.style.marginTop = '.5rem'; r.append(...b); return r; };
@@ -297,6 +346,8 @@ function paste(p, id) {  // drawn again only for a new message or a new piece, s
   $('paste').replaceChildren(h, ...(news.textContent ? [news] : []), ol, status); h.focus({preventScroll: true}); $('paste').scrollIntoView({block: 'nearest'});
 }
 async function run(url, body, id) {
+  again = null;
+  if (ACCOUNT[body.provider] && signed[body.provider] === false) { again = [url, body, id]; return signIn(); }
   busy = true; working = id; sync(); fail(); step(3); $('prog').hidden = false; $('prog').value = 0; $('msg').textContent = 'Starting'; panels.sync();
   try {
     await saving;
@@ -306,7 +357,7 @@ async function run(url, body, id) {
       if (j.state === 'running') { await new Promise(r => setTimeout(r, 700)); continue; }
       busy = false; sync(); $('prog').hidden = true;
       if (j.state === 'done') { result = {...j.result, job: id}; editor = null; if (!url.startsWith('/api/make/')) makers = {}; setDirty(false); done(); if (url.startsWith('/api/make/')) makers[tab]?.node.querySelector('h2')?.scrollIntoView(); }
-      else { step(result ? 4 : 2); if (j.state === 'error') { $('msg').textContent = ''; fail(j.message); } panels.sync(); panels.say(j.message); }
+      else { step(result ? 4 : 2); if (j.state === 'error') { $('msg').textContent = ''; if (ACCOUNT[body.provider] && j.message.includes('needs you to sign in')) { signed[body.provider] = false; signNote = ''; again = [url, body, id]; drawSign(); side('setup'); $('signin').scrollIntoView({block: 'nearest'}); } else fail(j.message); } panels.sync(); panels.say(j.message); }
       return;
     }
   } catch (e) { busy = false; sync(); $('prog').hidden = true; paste(null); fail(e.message); panels.sync(); panels.say(e.message); }
@@ -315,13 +366,14 @@ $('cancel').onclick = () => { $('msg').textContent = 'Cancelling'; api('/api/can
 
 const link = (name, dl) => `/file/${result.job}/${name}${dl ? '?download' : ''}`;
 function done() {
-  step(4); $('export').hidden = false; $('where').textContent = result.folder;
+  step(4); side('notes'); $('ex-open').hidden = false; $('where').textContent = result.folder;
   if (!['edit', 'paper', 'notebook'].includes(tab) && !result.files['teacher.' + tab] && !result.files[tab + '.html'] && !result.files[tab + '.pdf']) tab = result.files['teacher.html'] ? 'html' : 'tex';
   const c = result.coverage, list = [...c.unused.map(u => 'Not used: ' + u), ...c.partly.map(u => 'Partly used, much is missing: ' + u), ...c.unused_images.map(i => 'Image not placed: ' + i)];
   $('cov').firstElementChild.textContent = `Coverage: ${c.total - c.unused.length} of ${c.total} source parts used`;
   const ul = el('ul'); list.forEach(u => ul.append(el('li', u)));
   $('cov').lastElementChild.replaceChildren(el('p', list.length ? 'Check these parts of your files:' : 'Every slide, page or section is used.'), ul, el('p', 'Based on the sources the AI listed and a word check. Check important slides yourself.', 'small'));
   $('cov').open = list.length > 0;
+  const check = result.warnings.length + (list.length > 0); $('ex-open').textContent = check ? `Export (${check} to check)` : 'Export';
   $('warn').hidden = !result.warnings.length; $('warn').open = true; $('warn').firstElementChild.textContent = `Warnings (${result.warnings.length})`;
   $('warn').lastElementChild.replaceChildren(...result.warnings.map(w => el('li', w)));
   show(); $('h-pre').scrollIntoView({block: 'nearest'});

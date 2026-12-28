@@ -17,7 +17,7 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, make_response, redirect, request, send_file
 from werkzeug.serving import make_server
 
-from . import brand, paste, tools, update, web_ai
+from . import brand, paste, signin, tools, update, web_ai
 from .extract import ExtractError
 from .generate import Cancelled, GenerateError, make_chunks
 from .pipeline import OUTPUTS, PROVIDERS, change, choose, convert, extract_all, library, load_notes, make_extra, reopen, zip_all
@@ -32,7 +32,7 @@ KEY = secrets.token_urlsafe(24)
 COOKIE = "notesmaker_key"
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024
-jobs, lock, updater = {}, threading.Lock(), update.Update()
+jobs, lock, updater, login = {}, threading.Lock(), update.Update(), signin.SignIn()
 written = {}  # parts the AI finished, kept only while the app runs
 uploads = None  # temporary folder, set in main()
 seen = time.monotonic()  # when the page last asked for something
@@ -101,6 +101,20 @@ def brand_logo():
 @app.get("/api/status")
 def status():
     return jsonify({n: bool(tools.find(n)) for n in ("claude", "codex", "copilot", "pandoc", "pdflatex")})
+
+
+@app.route("/api/signin/<provider>", methods=["GET", "POST"])
+def api_signin(provider):
+    """GET tells whether the command is signed in. POST opens the provider's sign-in page in the browser."""
+    if provider not in signin.COMMANDS:
+        abort(404)
+    if request.method == "POST":
+        try:
+            login.start(provider)
+        except GenerateError as exc:
+            return jsonify(error=str(exc)), 400
+        return jsonify(ok=True)
+    return jsonify(login.state(provider))
 
 
 @app.route("/api/update", methods=["GET", "POST"])
@@ -363,6 +377,7 @@ def main():
     def clean():
         if window and window.poll() is None:
             window.terminate()
+        login.stop()
         for job in jobs.values():
             job["cancel"].set()
         shutil.rmtree(uploads, ignore_errors=True)

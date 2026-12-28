@@ -325,7 +325,9 @@ def _kill(proc):
 def _explain(provider, detail):
     detail = re.sub(r"\x1b\[[0-9;]*m", "", detail or "").strip()
     low = detail.lower()
-    if any(s in low for s in ("not logged in", "/login", "401", "unauthorized", "authentication", "refresh token", "copilot login")):
+    if any(s in low for s in ("not logged in", "/login", "401", "unauthorized", "authentication", "authenticate", "refresh token", "copilot login")):
+        if provider != "copilot":  # app.html looks for "needs you to sign in" and shows its button
+            return f"{provider} needs you to sign in. In the app, select the sign-in button. In a terminal, run `{provider} {'auth login' if provider == 'claude' else 'login'}`."
         return f"{provider} is not signed in. Open Terminal, run `{provider}`, sign in, then try again."
     if any(s in low for s in ("usage limit", "rate limit", "limit reached", "hit your limit", "429", "quota")):
         return f"{provider} says a usage limit was reached. Wait for it to reset or choose another AI provider."
