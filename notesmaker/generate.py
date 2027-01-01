@@ -1,4 +1,5 @@
 """Ask the claude, codex or copilot command on this computer to write notes in the shared format (schema below)."""
+import base64
 import copy
 import itertools
 import json
@@ -274,31 +275,38 @@ def models(provider):
     return [{"model": "", "name": "Default model" if found else "Default model (no list available)"}] + [{"model": m, "name": str(n)} for m, n in found if MODEL.fullmatch(str(m))]
 
 
-def command(provider, tmp, schema=SCHEMA, count=True, model=""):
+def command(provider, tmp, schema=SCHEMA, count=True, model="", pictures=()):
+    """pictures: paths. Claude gets its pictures in the message instead, see _call()."""
     exe = tools.find(provider)
     if not exe:
         raise GenerateError(f"The {provider} command was not found on this computer. Install it and sign in, or choose another AI provider.")
     if provider == "copilot":  # no tools at all: it must not read files or run commands
         return [exe, "--silent", "--no-color", "--no-custom-instructions", "--disable-builtin-mcps", "--no-ask-user", "--no-auto-update", *(["--model", model] if model else []),
-                *(["--usage-output-file", str(Path(tmp, "usage.json"))] if count else []), "--available-tools", "none"]
+                *(["--usage-output-file", str(Path(tmp, "usage.json"))] if count else []), *(x for p in pictures for x in ("--attachment", str(p))), "--available-tools", "none"]
     if provider == "claude":
         # safe-mode keeps personal hooks and plugins from changing the notes; no tools are available.
         # No settings files: a gateway or model set there can answer with placeholder text. This uses the Claude sign-in directly.
         return [exe, "-p", "--safe-mode", "--setting-sources", "", "--model", model or CLAUDE[0]["model"], "--tools", "", "--strict-mcp-config", "--no-session-persistence",
-                "--output-format", "json", *([] if _in_prompt(provider, exe) else ["--json-schema", json.dumps(schema)])]
+                *(["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] if pictures else ["--output-format", "json"]), *([] if _in_prompt(provider, exe) else ["--json-schema", json.dumps(schema)])]
     Path(tmp, "schema.json").write_text(json.dumps(schema))
-    return [exe, "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-s", "read-only", *(["-m", model] if model else []),
+    return [exe, "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-s", "read-only", *(["-m", model] if model else []), *(f"--image={p}" for p in pictures),
             "--color", "never", "-C", tmp, "--output-schema", str(Path(tmp, "schema.json")), "-o", str(Path(tmp, "answer.json")), "-"]
 
 
-def _call(provider, prompt, cancel, tick, schema=SCHEMA, note=None, count=True, model=""):
-    """note(model=, input=, output=, ...) gets what the call used, also when its answer cannot be used."""
+def _call(provider, prompt, cancel, tick, schema=SCHEMA, note=None, count=True, model="", pictures=()):
+    """pictures: JPEG data that the AI sees with the prompt. note(model=, input=, output=, ...) gets what the call used, also when its answer cannot be used."""
     asked = prompt
     with tempfile.TemporaryDirectory(prefix="notesmaker-") as tmp:
-        cmd = command(provider, tmp, schema, count, model)
+        files = [Path(tmp, f"picture{n}.jpg") for n in range(1, len(pictures) + 1)]
+        for file, data in zip(files, pictures):
+            file.write_bytes(data)
+        cmd = command(provider, tmp, schema, count, model, files)
         told = _in_prompt(provider, cmd[0])
         if told:
             prompt += "\nReply with one JSON object only, in this JSON Schema. Write each backslash inside a string as two:\n" + json.dumps(schema)
+        if pictures and provider == "claude":
+            prompt = json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": prompt}, *(
+                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(p).decode("ascii")}} for p in pictures)]}}) + "\n"
         Path(tmp, "in").write_text(prompt, encoding="utf-8")
         with open(Path(tmp, "in"), "rb") as fin, open(Path(tmp, "out"), "wb") as fout, open(Path(tmp, "err"), "wb") as ferr:
             proc = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, cwd=tmp, env=tools.child_env(), start_new_session=True, **tools.QUIET)
@@ -317,7 +325,9 @@ def _call(provider, prompt, cancel, tick, schema=SCHEMA, note=None, count=True, 
         out = Path(tmp, "out").read_text("utf-8", "replace")
         err = Path(tmp, "err").read_text("utf-8", "replace")
         if provider == "copilot" and count and proc.returncode and "usage-output-file" in err + out:  # an older version without this option
-            return _call(provider, asked, cancel, tick, schema, note, False, model)
+            return _call(provider, asked, cancel, tick, schema, note, False, model, pictures)
+        if pictures and provider == "claude":  # the last event is what the plain JSON output holds
+            out = next((json.dumps(e) for e in reversed(_lines(out)) if e.get("type") == "result"), "")
         events = _lines(out) if provider == "codex" else []
         if note:
             read = {"claude": lambda: usage.claude(_json(out)), "codex": lambda: usage.codex(events, model),

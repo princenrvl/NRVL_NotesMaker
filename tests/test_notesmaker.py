@@ -1569,3 +1569,114 @@ def test_no_file_is_saved_without_the_credit(tmp_path, monkeypatch):
     monkeypatch.setattr(HtmlRenderer, "render", lambda self: "<p>notes</p>")
     with pytest.raises(RuntimeError, match="credit line"):
         pipeline.convert([src], "html", "claude", tmp_path / "second", call=fake_ai())
+
+
+# ---------- tables in pictures ----------
+
+ROWS = [["Day", "Sales"], ["D1", "908"]]
+
+
+def scanned(tmp_path, monkeypatch, text="Q1. Find the mean.\nDay\n908\nQ2. Explain it."):
+    monkeypatch.setattr(ex.ocr, "read", lambda paths: [text for _ in paths])
+    page_picture("one").save(tmp_path / "scan.pdf")
+    return ex.extract(tmp_path / "scan.pdf", "f1", tmp_path / "images")
+
+
+def test_checked_table_goes_to_its_question(tmp_path, monkeypatch):
+    from notesmaker import tables
+    src = scanned(tmp_path, monkeypatch)
+    found = tables.find([src])
+    assert list(found) == ["f1page1"] and found["f1page1"]["path"].is_file() and not src.images
+    kept, asked = {}, []
+
+    def call(provider, prompt, cancel, tick, schema, pictures):
+        asked.append(prompt)
+        assert pictures[0][:2] == b"\xff\xd8" and '"text": all other text' in prompt
+        return {"text": "Q1. Find the mean.\n[[TABLE 1]]\nQ2. Explain it.", "tables": [{"rows": ROWS + [["", ""]]}]}
+    for _ in range(2):  # the second time nothing is asked again
+        tables.read(found, {"f1page1": src.units[0]["text"]}, "claude", call, kept)
+    assert len(asked) == 1 and kept["f1page1"]["tables"] == [ROWS]
+    right = tables.checked({"f1page1": {**kept["f1page1"], "tables": [[["Day", "Sales"], ["D1", "980"]]]}, "ghost": {"tables": []}}, found)
+    new = tables.put([src], found, right)
+    (q1, q2), ok = ex.by_question(new[0])
+    assert ok and "| D1 | 980 |" in q1["text"] and "980" not in q2["text"] and tables.CHECKED in q1["text"]
+    assert "980" not in src.units[0]["text"]  # the source itself is not changed
+    gone = tables.put([src], found, tables.checked({"f1page1": {"text": "Q1. Find it.\n[[TABLE 1]]", "tables": [[]]}}, found))
+    assert gone[0].units[0]["text"] == "Q1. Find it."
+
+
+def test_page_that_the_ai_left_out_keeps_its_text():
+    from notesmaker import tables
+    old = "one two three four five six seven eight nine ten eleven twelve"
+    assert tables._clean({"text": "one", "tables": [{"rows": ROWS}]}, old)["text"] == old + "\n\n[[TABLE 1]]"
+    assert tables._clean("nonsense", old) == {"tables": [], "text": old}
+    assert tables._clean({"text": "x", "tables": [{"rows": "bad"}, {"rows": [["a"], ["b", None, "c"]]}]}, None) == {"tables": [[["a", ""], ["b", "c"]]], "text": None}
+
+
+def test_table_stands_beside_its_picture():
+    from notesmaker import tables
+    mark = "[[IMAGE f1img1: x]]"
+    assert tables._beside(f"a\n{mark}\nb", "f1img1", "NEW") == f"a\n{mark}\n\nNEW\n\nb"
+    assert tables._beside(f"| {mark} | 1 |\n| 2 | 3 |\n\nb", "f1img1", "NEW") == f"| {mark} | 1 |\n| 2 | 3 |\n\nNEW\n\nb"
+
+
+def test_only_pictures_with_text_are_offered(tmp_path, monkeypatch):
+    from notesmaker import tables
+    src = read("kmeans.pptx", tmp_path)
+    monkeypatch.setattr(ex.ocr, "read", lambda paths: ["one line"] * len(paths))
+    assert not tables.find([src])
+    monkeypatch.setattr(ex.ocr, "read", lambda paths: ["\n".join("abcdef")] * len(paths))
+    assert tables.find([src])["f1img1"]["page"] is False
+
+    def broken(paths):
+        raise ex.ocr.OcrError("no")
+    monkeypatch.setattr(ex.ocr, "read", broken)
+    assert tables.find([src])
+
+
+def test_pictures_reach_each_command(tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "find", lambda name: "/bin/x")
+    assert "--image=p.jpg" in gen.command("codex", tmp_path, pictures=["p.jpg"]) and gen.command("codex", tmp_path, pictures=["p.jpg"])[-1] == "-"
+    cmd = gen.command("copilot", tmp_path, pictures=["p.jpg"])
+    assert cmd[cmd.index("--attachment") + 1] == "p.jpg"
+    body = """m = json.loads(prompt)["message"]["content"]
+assert m[0]["text"].startswith("look") and m[1]["source"]["data"] == "/9g=" and "stream-json" in sys.argv
+print(json.dumps({"type": "system"})); print(json.dumps({"type": "result", "result": '{"title": "T"}', "structured_output": {"title": "T"}}))"""
+    exe = fake_command(tmp_path, "claude", body)
+    monkeypatch.setattr(tools, "find", lambda name: exe)
+    assert gen._call("claude", "look", None, lambda s: None, pictures=[b"\xff\xd8"]) == {"title": "T"}
+
+
+def test_tables_are_checked_before_the_notes(tmp_path, monkeypatch):
+    from notesmaker import server
+    monkeypatch.setattr(server, "uploads", str(tmp_path))
+    monkeypatch.setattr(server, "OUTPUT", tmp_path / "out")
+    scanned(tmp_path, monkeypatch)
+    client, at = app_client(server)
+    sent = []
+
+    def call(provider, prompt, cancel, tick, schema=None, pictures=()):
+        if pictures:
+            return {"text": "Q1. Find the mean.\n[[TABLE 1]]\nQ2. Explain it.", "tables": [{"rows": ROWS}]}
+        sent.append(prompt)
+        return fake_ai()(provider, prompt, cancel, tick)
+    monkeypatch.setattr(server, "choose", lambda *a, **k: {"call": call})
+    with open(tmp_path / "scan.pdf", "rb") as fh:
+        d = client.post("/api/extract", data={"files": (fh, "scan.pdf")}, **at).get_json()
+    job = d["job"]
+    assert [p["id"] for p in d["pictures"]] == ["f1page1"]
+    assert client.get(f"/picture/{job}/f1page1", **at).status_code == 200 and client.get(f"/picture/{job}/other", **at).status_code == 404
+
+    def wait():
+        while (j := client.get("/api/job/" + job, **at).get_json())["state"] == "running":
+            time.sleep(.05)
+        return j
+    ask = lambda action, **data: client.post(f"/api/tables/{job}/{action}", json={"provider": "claude", **data}, **at)
+    assert ask("read", pictures=["../x"]).status_code == 400 and ask("read", provider="paste", pictures=["f1page1"]).status_code == 404
+    assert ask("read", pictures=["f1page1"]).status_code == 200 and wait()["state"] == "done"
+    got = ask("show").get_json()
+    assert got["read"]["f1page1"]["tables"] == [ROWS] and "Find the mean" in got["old"]["f1page1"]
+    got["read"]["f1page1"]["tables"][0][1][1] = "809"
+    ask("save", checked=got["read"])
+    client.post("/api/generate/" + job, json={"output": "html", "provider": "claude"}, **at)
+    assert wait()["state"] == "done" and "| D1 | 809 |" in sent[0]

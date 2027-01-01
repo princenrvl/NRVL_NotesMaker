@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds dist/NRVL_NotesMaker.dmg for Apple Silicon. Usage: mac/build.sh
+# Builds dist/NRVL_NotesMaker.dmg for Apple Silicon. Usage: mac/build.sh. DMG=other.dmg writes another file.
 # PANDOC=/path/to/pandoc chooses the Pandoc to put inside. Its macOS requirement becomes the app's requirement.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,5 +26,5 @@ codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 
 ln -s /Applications "$build/dmg/Applications"
-hdiutil create -quiet -ov -volname NRVL_NotesMaker -srcfolder "$build/dmg" -format UDZO dist/NRVL_NotesMaker.dmg
-echo "dist/NRVL_NotesMaker.dmg: $(du -h dist/NRVL_NotesMaker.dmg | cut -f1 | tr -d ' '), needs macOS $need or newer"
+hdiutil create -quiet -ov -volname NRVL_NotesMaker -srcfolder "$build/dmg" -format UDZO "${DMG:=dist/NRVL_NotesMaker.dmg}"
+echo "$DMG: $(du -h "$DMG" | cut -f1 | tr -d ' '), needs macOS $need or newer"

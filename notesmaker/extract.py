@@ -47,6 +47,7 @@ class Source:
     def __init__(self, name, key, image_dir):
         self.name, self.key, self.image_dir = name, key, Path(image_dir)
         self.units, self.images, self.warnings = [], {}, []
+        self.pages = []  # pictures of whole pages that became text: {id, file, unit}
         self._seen = {}
 
     def add(self, label, text, notes=""):
@@ -54,6 +55,16 @@ class Source:
         if text or notes:
             self.units.append({"id": f"{self.key}u{len(self.units) + 1}", "label": f"{self.name}, {label}",
                                "text": text, "notes": notes})
+
+    def page(self, path):
+        """Keep the picture of the page that was added last, so that its tables can be checked."""
+        file = f"{self.key}page{len(self.pages) + 1}.jpg"
+        self.image_dir.mkdir(parents=True, exist_ok=True)
+        with Image.open(path) as im:
+            im = im.convert("RGB")
+            im.thumbnail((2400, 2400))
+            im.save(self.image_dir / file, quality=92)
+        self.pages.append({"id": file[:-4], "file": file, "unit": self.units[-1]["id"]})
 
     def warn(self, message):
         if message not in self.warnings:
@@ -478,6 +489,8 @@ def _pdf(path, src):
                     src.warn(f"No text was found on scanned page(s) {_pages(empty)}. They were skipped.")
         for n, text in texts.items():
             src.add(f"page {n}", text)
+            if n in scanned and text.strip():
+                src.page(Path(tmp, f"{n}.png"))
 
 
 def _pages(numbers):
@@ -505,9 +518,10 @@ def _photo(path, src, ext):
             text = ocr.read([page])[0]
         except ocr.OcrError as exc:
             raise ExtractError(str(exc)) from exc
-    if not text.strip():
-        raise ExtractError("No text was found in this picture.")
-    src.add("photo", text)
+        if not text.strip():
+            raise ExtractError("No text was found in this picture.")
+        src.add("photo", text)
+        src.page(page)
     src.warn("This file " + READ_BY_OCR)
 
 
@@ -540,6 +554,6 @@ def _pdf_page(page, src):
         if x1 - x0 < 40 or bottom - top < 40 or (x1 - x0) * (bottom - top) > 0.9 * page.width * page.height:
             continue
         buf = io.BytesIO()
-        page.crop((x0, top, x1, bottom), strict=False).to_image(resolution=150).original.save(buf, "PNG")
+        page.crop((x0, top, x1, bottom), strict=False).to_image(resolution=200).original.save(buf, "PNG")
         blocks.append((top, src.image(buf.getvalue(), f"figure on page {page.page_number}")))
     return "\n".join(t for _, t in sorted(blocks, key=lambda b: b[0])).strip()

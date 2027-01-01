@@ -17,7 +17,7 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, make_response, redirect, request, send_file
 from werkzeug.serving import make_server
 
-from . import brand, paste, signin, tools, update, web_ai
+from . import brand, paste, signin, tables, tools, update, web_ai
 from .extract import ExtractError
 from .generate import Cancelled, GenerateError, make_chunks, models
 from .pipeline import OUTPUTS, PROVIDERS, change, choose, convert, extract_all, library, load_notes, make_extra, reopen, zip_all
@@ -162,7 +162,7 @@ def api_open():
 
 
 def new_job(sources, result=None):
-    return {"sources": sources, "state": "ready", "message": "", "fraction": 0, "cancel": threading.Event(), "result": result, "began": None, "built": None, "ended": None, "usage": Usage(), "desk": None}
+    return {"sources": sources, "state": "ready", "message": "", "fraction": 0, "cancel": threading.Event(), "result": result, "began": None, "built": None, "ended": None, "usage": Usage(), "desk": None, "pictures": {}, "read": {}, "checked": {}}
 
 
 def get_job(jid):
@@ -182,8 +182,8 @@ def api_extract():
     if not files:
         return jsonify(error="Choose at least one file."), 400
     sources, errors = extract_all(files, folder / "images")
-    jobs[jid] = new_job(sources)
-    return jsonify(job=jid, errors=errors, calls=len(make_chunks(units := [u for s in sources for u in s.units])), pastes=len(make_chunks(units, paste.ROOM)), files=[
+    jobs[jid] = {**new_job(sources), "pictures": tables.find(sources)}
+    return jsonify(job=jid, errors=errors, pictures=[{"id": i, "label": p["label"], "page": p["page"]} for i, p in jobs[jid]["pictures"].items()], calls=len(make_chunks(units := [u for s in sources for u in s.units])), pastes=len(make_chunks(units, paste.ROOM)), files=[
         {"name": s.name, "parts": len(s.units), "images": len(s.images), "notes": sum(bool(u["notes"]) for u in s.units), "warnings": s.warnings} for s in sources])
 
 
@@ -200,6 +200,36 @@ def api_models():
         return jsonify(error=str(exc)), 400
 
 
+@app.get("/picture/<jid>/<iid>")
+def api_picture(jid, iid):
+    return send_file((get_job(jid)["pictures"].get(iid) or abort(404))["path"])
+
+
+@app.post("/api/tables/<jid>/<action>")
+def api_tables(jid, action):
+    """read: the AI reads the chosen pictures. show: what was read so far. save: what the user confirmed."""
+    job, data = get_job(jid), request.get_json(force=True)
+    provider, extra = data.get("provider"), chosen(data)
+    if action == "save":
+        job["checked"] = tables.checked(data.get("checked"), job["pictures"])
+        return jsonify(ok=True)
+    if action not in ("read", "show") or provider not in PROVIDERS or (action, provider) == ("read", "paste"):
+        abort(404)
+    texts = {u["id"]: u["text"] for s in job["sources"] for u in s.units}
+    old = {i: texts[p["unit"]] for i, p in job["pictures"].items() if p["page"]}
+    kept = job["read"].setdefault((provider, *extra[:2]), {})
+    if action == "show":
+        return jsonify(read=kept, old=old)
+    asked = {i: p for i, p in job["pictures"].items() if i in (data.get("pictures") or [])}
+    if not asked:
+        return jsonify(error="Choose at least one picture."), 400
+
+    def make(say):
+        tables.read(asked, old, PROVIDERS[provider], engine(job, provider, extra)["call"], kept, say, job["cancel"])
+        return job["result"]
+    return start(job, make)
+
+
 @app.post("/api/generate/<jid>")
 def api_generate(jid):
     job, data = get_job(jid), request.get_json(force=True)
@@ -209,7 +239,7 @@ def api_generate(jid):
     if not job["sources"]:
         return jsonify(error="None of these files can be used."), 400
     extra = chosen(data)
-    return start(job, lambda say: convert(job["sources"], output, provider, OUTPUT, say, job["cancel"], brand=brand.load(), logo=brand.logo(), images=data.get("images") is True, solve=data.get("solve") is True, written=written, **engine(job, provider, extra)))
+    return start(job, lambda say: convert(tables.put(job["sources"], job["pictures"], job["checked"]), output, provider, OUTPUT, say, job["cancel"], brand=brand.load(), logo=brand.logo(), images=data.get("images") is True, solve=data.get("solve") is True, written=written, **engine(job, provider, extra)))
 
 
 def chosen(data):

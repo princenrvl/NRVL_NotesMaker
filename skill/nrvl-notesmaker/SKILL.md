@@ -19,6 +19,7 @@ Runs the same conversion as the NRVL_NotesMaker app. Do not write the notes your
    - Add `--images` only when the user wants pictures. It adds public domain and CC0 images from Wikimedia Commons with a credits page. Search words about the topics are sent to Wikimedia Commons or Openverse.
    - Add `--solve` when the file is a question paper and the user wants it solved. Each question is explained and solved step by step.
    - Add `--model NAME` only when the user asks for a model, for example `--model opus` with Claude.
+   - If the files are scans, photos or hold tables as pictures, tell the user that numbers in them can be wrong here, and that the app lets them check such tables first.
    - Several files make one set of notes.
    - It takes about 1 to 5 minutes for each part of the source. Allow a timeout of at least 10 minutes, or run it in the background.
    - The command starts `claude` or `codex`, so it needs internet access. If a sandbox blocks it, ask the user to approve running it outside the sandbox.

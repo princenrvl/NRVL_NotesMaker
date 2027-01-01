@@ -1,4 +1,5 @@
 """Write notes with a local model server or a free web API. Both use the OpenAI chat format, so no extra package is needed."""
+import base64
 import http.client
 import json
 import os
@@ -23,6 +24,7 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1")
 TIMEOUT = 60 * 60       # a local model can need many minutes for one part
 CONTEXT = 24576         # tokens; Ollama's own default is too small and cuts the source without a message
 NOT_CHAT = re.compile(r"embed|image|imagen|veo|tts|audio|whisper|orpheus|guard|live|aqa|lyria|rerank|phonon", re.I)
+BLIND = " This model may not be able to see pictures. Choose another model, or type the tables yourself."
 NO_LOCAL = ("No local model was found. Start Ollama, LM Studio or llama-server with a model loaded, then select Find models. "
             "The README explains the setup.")
 
@@ -161,8 +163,13 @@ def writer(service, model, key="", note=None):
     ollama = urlsplit(base).hostname in LOOPBACK and _is_ollama(base)
     name = service if service in SERVICES else urlsplit(base).hostname
 
-    def bodies(prompt, shape):
-        body = {"model": model, "stream": True, "messages": [{"role": "user", "content": prompt}]}
+    def bodies(prompt, shape, pictures):
+        said = {"role": "user", "content": prompt}
+        if pictures:
+            data = [base64.b64encode(p).decode("ascii") for p in pictures]
+            said = {**said, "images": data} if ollama else {"role": "user", "content": [
+                {"type": "text", "text": prompt}, *({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + d}} for d in data)]}
+        body = {"model": model, "stream": True, "messages": [said]}
         if ollama:
             return [{**body, "format": shape, "options": {"num_ctx": CONTEXT}}]
         # Not every model supports a schema. The next form is tried only when the server refuses the one before.
@@ -173,10 +180,10 @@ def writer(service, model, key="", note=None):
             tries.insert(0, {**tries[0], "reasoning_effort": "none"})
         return tries
 
-    def call(provider, prompt, cancel, tick, shape=SCHEMA):
+    def call(provider, prompt, cancel, tick, shape=SCHEMA, pictures=()):
         start = time.monotonic()
         prompt += "\nReply with one JSON object only, in this JSON Schema:\n" + json.dumps(shape)
-        tries, waits, sock, box = bodies(prompt, shape), 2, [], {}
+        tries, waits, sock, box = bodies(prompt, shape, pictures), 2, [], {}
 
         def wait(until):
             while not until():
@@ -229,6 +236,6 @@ def writer(service, model, key="", note=None):
             elif status in (400, 422) and len(tries) > 1 and "API key" not in message:
                 tries.pop(0)
             else:
-                raise GenerateError(message)
+                raise GenerateError(message + (BLIND if pictures and status in (400, 404, 415, 422, 500) else ""))
     call.model = f"{base} {model}"
     return call

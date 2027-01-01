@@ -61,13 +61,18 @@ pre{margin:0;padding:1rem;font:1rem/1.5 var(--mono);white-space:pre-wrap;color:#
 
 dialog{max-width:min(26rem,calc(100vw - 2rem));padding:1.75rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-align:center}#shelf{width:min(max(40rem,50vw),calc(100vw - 2rem));max-width:none;text-align:left}#s-list{max-height:50vh;overflow:auto;margin:0 0 1rem}#s-list li{display:grid;grid-template-columns:1fr auto;gap:0 1rem;align-items:center}#s-list button{grid-column:2;grid-row:1/3}#update,#export,#brand,#model-box,#use-box{width:min(max(40rem,50vw),calc(100vw - 2rem));max-width:none;text-align:left}#u-news{max-height:45vh;overflow:auto;margin:1rem 0;padding:0 1rem;border:1px solid var(--line);border-radius:8px}#u-news h3{font-size:1rem}#u-bar{width:100%}dialog::backdrop{background:#0008}dialog a{color:var(--accent)}
 details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
+#tables{width:calc(100vw - 2rem);max-width:80rem;max-height:calc(100vh - 2rem);text-align:left;padding:1.25rem 1.5rem}#tables[open]{display:flex;flex-direction:column}#tab-list{overflow:auto;min-height:0;margin:.5rem 0 1rem;padding:4px}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.75rem}.shots label{display:block;border:1px solid var(--line);border-radius:8px;padding:.6rem}.shots img{display:block;width:100%;height:9rem;object-fit:contain;background:#fff;margin-top:.4rem}.shots input{margin:0 .4rem 0 0;vertical-align:-.15rem}
+.pair2{display:grid;gap:.75rem 1.25rem;border-top:1px solid var(--line);padding:1rem 0}.pair2>div{min-width:0}.pair2 h3{font-size:1rem;margin:0 0 .5rem}.shot{overflow:auto;max-height:60vh;border:1px solid var(--line);border-radius:6px;background:#fff;margin-bottom:.5rem}.shot img{display:block;width:100%}.shot.big img{width:220%}
+.pair2 .cells td{min-width:5.5rem}.pair2 .cells input{width:100%;font:inherit;padding:.35rem .5rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}.pair2 .cells input.doubt{border:2px solid var(--alert);color:var(--alert)}.pair2 textarea{width:100%;height:14rem;font:inherit;padding:.5rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}.pair2 .row{margin:.5rem 0 1rem}
+@media(min-width:900px){.pair2{grid-template-columns:1fr 1fr}.pair2>.seen{position:sticky;top:0;align-self:start}}
 #care{margin:0;padding:.15rem 1.5rem;text-align:center;background:var(--tint);border-top:1px solid var(--line)}
 /* The app fits its window without scrolling. Long texts, such as the notes, move inside their own box. A column scrolls only when the window is too small for it. */
 body{height:100vh;display:flex;flex-direction:column}main{flex:1;min-height:0;gap:.75rem;padding:0 1.25rem .5rem;align-items:stretch;grid-template-columns:clamp(39rem,38vw,46rem) minmax(0,1fr)}
 header button{padding:.4rem .7rem}main>div{position:relative;min-height:0;overflow:auto;padding:4px}#setup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;align-content:start}#out{display:flex;flex-direction:column}
 .card{padding:.8rem 1rem}.card+.card{margin-top:0}#h-opt+fieldset{margin-top:0}#side{display:none}#side [aria-pressed=true]{background:var(--tint);border-color:var(--accent);color:var(--accent);font-weight:600}
 #out>.card{flex:none}#out>#pre{flex:1 1 auto;min-height:20rem;display:flex;flex-direction:column}.view{position:relative;flex:1;height:auto;min-height:0}.view>iframe{position:absolute;inset:0}#paste:not([hidden])~#pre{display:none}
-#setup>[aria-labelledby=h-up]{display:flex;flex-direction:column}#setup>.card>*{flex:none}#setup #files{flex:0 1 auto;min-height:4.5rem;max-height:14rem;overflow:auto;margin-top:.5rem}#files:empty{display:none}
+#setup>[aria-labelledby=h-up]{display:flex;flex-direction:column}#setup>.card>*{flex:none}#setup #files{flex:0 1 auto;min-height:4.5rem;max-height:clamp(4.5rem,100vh - 33.5rem,14rem);overflow:auto;margin-top:.5rem}#files:empty{display:none}
 #files li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 .5rem;align-items:center}#files li>*{grid-column:1}#files li>button{grid-column:2;grid-row:1/span 2}
 #clock,#used{padding:.4rem .75rem;margin:.5rem 0 0}#setup fieldset label{margin-right:.3rem;padding:.1rem 0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #export{max-height:calc(100vh - 1rem)}#checks{display:grid;gap:0 1.5rem}#checks ul{margin:.25rem 0;max-height:6rem;overflow:auto}#checks p{margin:.25rem 0}#p-more{flex-wrap:nowrap;margin:0 0 .6rem}#model{flex:1;min-width:0;font:inherit;padding:.3rem .4rem;border:1px solid var(--quiet);border-radius:6px;background:var(--card);color:var(--ink)}#more-open{padding:.25rem .75rem}#checks details{min-width:0}
@@ -139,6 +144,8 @@ header button{padding:.4rem .7rem}main>div{position:relative;min-height:0;overfl
 <p class="small" id="keyhelp"><span id="getkey"></span> The key stays in this page until you close or reload it. The app never saves it.</p></div>
 <button id="find">Find models</button><p class="small" id="found" role="status"></p></div>
 <form method="dialog"><button class="main">Done</button></form></dialog>
+<dialog id="tables" aria-labelledby="h-tables"><h2 id="h-tables" tabindex="-1"></h2><p id="tab-say" style="margin:0"></p><div id="tab-list"></div>
+<p class="small" id="tab-msg" role="status" style="margin:0 0 .5rem"></p><div class="row" id="tab-do"></div></dialog>
 <dialog id="use-box" aria-labelledby="h-use"><h2 id="h-use">AI used</h2><dl id="u-list"></dl><ul class="small" id="t-old" aria-label="Earlier runs"></ul>
 <form method="dialog"><button>Close</button></form></dialog>
 <dialog id="shelf" aria-labelledby="h-shelf"><h2 id="h-shelf">My notes</h2>
@@ -174,7 +181,7 @@ const NOTICE = {
   copilot: 'File text is sent to GitHub Copilot and counts towards your Copilot plan.',
   paste: 'You paste the text of your files into Microsoft Copilot, so it is sent to Microsoft. Choose the model there. Long files need several rounds.',
   local: 'File text stays on this computer. A local model is slower and makes more mistakes.',
-  api: 'File text is sent to the service you choose. Free services may use or review it. Do not send private or student data.'};
+  api: 'File text goes to the service you choose. Free services may use it. Send no private or student data.'};
 const KEYS = {gemini: 'aistudio.google.com', groq: 'console.groq.com', openrouter: 'openrouter.ai'};
 const service = () => $('service').value || $('address').value.trim();
 function pickModel(list) {
@@ -202,7 +209,7 @@ function provider() {
 $('find').onclick = find; $('model').onchange = () => { picks[radio('provider')] = $('model').value; sync(); }; $('service').onchange = () => { $('key').value = ''; provider(); }; $('address').oninput = $('key').oninput = () => { search++; pickModel([]); };
 function sync() {
   const missing = tools[radio('provider')] === false, web = !$('more').hidden;
-  $('notice').textContent = NOTICE[radio('provider')] + ' Speaker notes and images are not sent' + (radio('provider') === 'local' ? ' to the model.' : '.') + ($('images').checked ? ' Images are free to reuse and need two more AI calls. Short search words about your topics are sent to Wikimedia Commons, and to Openverse when Commons is busy, to find images.' : '');
+  $('notice').textContent = NOTICE[radio('provider')] + (rounds?.pictures.length && radio('provider') !== 'paste' ? ' Speaker notes are not sent. Pictures: only if you allow it.' : ' Speaker notes and images are not sent' + (radio('provider') === 'local' ? ' to the model.' : '.')) + ($('images').checked ? ' Images are free to reuse and need two more AI calls. Short search words about your topics are sent to Wikimedia Commons, and to Openverse when Commons is busy, to find images.' : '');
   if (rounds && ready) {
     const by = radio('provider') === 'paste', n = by ? rounds.pastes : rounds.calls;
     $('reading').textContent = `This needs at least ${n} ${by ? 'copy and paste round' : 'AI call'}${n === 1 ? '' : 's'}.`;
@@ -210,7 +217,7 @@ function sync() {
   const solve = radio('make') === 'solve'; $('go').textContent = solve ? 'Solve the paper' : 'Generate notes';
   $('go').disabled = !ready || busy || missing || (web && !$('model').value);
   ['service', 'address', 'key', 'model', 'find', 'images'].forEach(i => { $(i).disabled = busy; });
-  $('cancel').hidden = !busy; $('pick').disabled = busy;
+  $('cancel').hidden = !busy; $('notice').hidden = busy; $('pick').disabled = busy;
   document.querySelectorAll('[name=output],[name=provider]').forEach(i => { i.disabled = busy; });
   drawSign(); const some = $('model').options.length > 0; $('p-more').hidden = !web && (!some || !$('signin').hidden); $('model').hidden = !some; $('more-open').hidden = !web; $('more-open').disabled = busy; $('more-open').textContent = some ? 'Change' : 'No model yet: find one';
   if (!busy) fail(missing ? `The ${radio('provider')} command was not found on this computer. Install it and sign in, or choose another provider. The README explains how.` : '');
@@ -270,7 +277,7 @@ async function read() {
     d.files.forEach(f => row(f.name, `Ready: ${f.parts} part${f.parts === 1 ? '' : 's'}` + (f.images ? `, ${f.images} image${f.images === 1 ? '' : 's'}` : '') + (f.notes ? `, speaker notes on ${f.notes}` : ''), false, f.warnings));
     d.errors.forEach(e => row(e.name, e.message, true));
     job = d.job; ready = d.calls > 0;
-    rounds = d; $('reading').textContent = ready ? '' : 'None of these files can be used.';
+    rounds = d; if (d.pictures.length) $('files').append(tableRow()); $('reading').textContent = ready ? '' : 'None of these files can be used.';
     step(ready ? 2 : 1); sync();
   } catch (e) { if (mine === turn) { $('reading').textContent = ''; fail(e.message); } }
 }
@@ -298,7 +305,9 @@ const ai = () => ({provider: radio('provider'), ...($('more').hidden ? {} : {ser
 const noAI = () => tools[radio('provider')] === false || (!$('more').hidden && !$('model').value);
 const panels = {sync: () => [editor, ...Object.values(makers)].forEach(p => p && p.sync()), say: m => [editor, ...Object.values(makers)].forEach(p => p && p.say(m))};
 const setDirty = on => { dirty = on; $('unsaved').hidden = !on; panels.sync(); };
-$('go').onclick = () => { if (!dirty || confirm('You have unsaved changes in the Edit tab. Make new notes and lose them?')) run('/api/generate/' + job, {output: radio('output'), images: $('images').checked, solve: radio('make') === 'solve', ...ai()}, job); };
+$('go').onclick = () => { if (dirty && !confirm('You have unsaved changes in the Edit tab. Make new notes and lose them?')) return;
+  const make = () => run('/api/generate/' + job, {output: radio('output'), images: $('images').checked, solve: radio('make') === 'solve', ...ai()}, job);
+  if (rounds.pictures.length && desk.job !== job) pickTables(make); else make(); };
 const span = s => { s = Math.round(s); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
 const who = b => { const name = {claude: 'Claude', codex: 'Codex', copilot: 'GitHub Copilot', paste: 'the Copilot app', local: 'local', api: 'web API'}[b.provider]; return b.model ? `${b.model} (${name})` : name; };
 function clock(j, body) {  // the AI time includes waiting for its server, which is the part a model or API decides
@@ -323,6 +332,62 @@ function used(u, provider) {
   else rows.push(['Cost', {codex: 'Not reported. It counts towards your ChatGPT plan.', paste: 'Not reported by Copilot. The token numbers are an estimate from the length of the text.'}[provider] || 'Not reported by this provider.']);
   if (u.silent && u.input != null) rows.push(['Note', `${u.silent} call${u.silent === 1 ? '' : 's'} did not report tokens.`]);
   $('u-list').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', k), el('dd', v)]));
+}
+// Tables in pictures: the user chooses the pictures, the AI reads them, and the user checks every table beside its picture before the notes start.
+let desk = {job: '', pics: {}};  // job: the files whose tables were checked or skipped; pics: the tables, kept while the page is open
+const tableCount = () => Object.values(desk.pics).reduce((n, p) => n + p.tables.filter(t => t.length).length, 0);
+function tableRow() {
+  const li = el('li'), line = el('div'), b = el('button', 'Check tables'), n = rounds.pictures.length; li.append(el('strong', 'Tables in pictures'), line, b);
+  tableRow.draw = () => { const c = tableCount(); line.textContent = desk.job !== job ? `${n} picture${n === 1 ? '' : 's'} may hold a table` : c ? `${c} table${c === 1 ? '' : 's'} checked by you` : 'Skipped'; };
+  b.onclick = () => { if (!busy) Object.keys(desk.pics).length && desk.job === job ? checkTables() : pickTables(); }; setTimeout(tableRow.draw); return li;
+}
+const askTables = (action, data, id = job) => api(`/api/tables/${id}/${action}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+const act = (text, go, main) => { const b = el('button', text, main ? 'main' : ''); b.onclick = async () => { $('tab-msg').textContent = ''; b.disabled = true; try { await go(); } catch (e) { $('tab-msg').textContent = e.message; } finally { b.disabled = false; } }; return b; };
+function tableBox(title, say, list, ...buttons) {
+  $('h-tables').textContent = title; $('tab-say').textContent = say; $('tab-msg').textContent = ''; $('tab-list').replaceChildren(...list); $('tab-do').replaceChildren(...buttons);
+  if (!$('tables').open) $('tables').showModal(); $('tab-list').scrollTop = 0; $('h-tables').focus();
+}
+async function saveTables(pics) { const mine = job; await askTables('save', {checked: pics}); desk = {job: mine, pics}; tableRow.draw(); $('tables').close(); }
+function pickTables(next) {
+  const p = radio('provider'), to = {claude: 'Anthropic', codex: 'OpenAI', copilot: 'GitHub Copilot', local: 'the model on this computer', api: 'the service you chose'}[p], grid = el('div', null, 'shots'), mine = job;
+  const boxes = rounds.pictures.map(x => { const l = el('label'), i = el('input'), img = el('img'); i.type = 'checkbox'; i.checked = true; i.value = x.id; img.src = `/picture/${job}/${x.id}`; img.alt = x.label; l.append(i, x.label, img); grid.append(l); return i; });
+  const chosen = () => { const c = boxes.filter(i => i.checked).map(i => i.value); if (!c.length) throw Error('Tick at least one picture.'); return c; };
+  const read = act('Let the AI read them', () => { const ids = chosen(); if (noAI()) throw Error('Choose an AI provider and a model under Options first.'); $('tables').close(); run(`/api/tables/${mine}/read`, {pictures: ids, ...ai()}, mine, () => openTables(ids, next, true)); }, true);
+  tableBox('Do these pictures hold tables?', p === 'paste' ? 'The app cannot send pictures to Copilot, so type the tables yourself. Tick only the pictures with a table.'
+    : `Tick only the pictures with a table. They are sent to ${to}, with one AI call for each. Then you check every table before the notes start.`, [grid],
+    ...(p === 'paste' ? [] : [read]), act('Type them myself', () => openTables(chosen(), next, false), p === 'paste'), ...(next ? [act('Skip', async () => { await saveTables({}); next(); })] : []), act('Cancel', () => $('tables').close()));
+}
+async function openTables(ids, next, byAI) {
+  try {
+    const d = await askTables('show', ai()), pics = {};
+    ids.forEach(i => { const r = byAI && d.read[i], page = i in d.old; pics[i] = {tables: r ? r.tables : [], text: r ? r.text : page ? d.old[i] : null}; if (!byAI) addTable(pics[i]); });
+    desk = {job: desk.job === job ? job : '', pics}; checkTables(next);
+  } catch (e) { fail(e.message); }
+}
+const addTable = p => { p.tables.push([['', '', ''], ['', '', ''], ['', '', '']]); if (p.text != null) p.text += `\n\n[[TABLE ${p.tables.length}]]`; };
+function checkTables(next) {
+  const pics = structuredClone(desk.pics), name = Object.fromEntries(rounds.pictures.map(p => [p.id, p.label])), id = job;
+  const doubts = () => { const n = Object.values(pics).flatMap(p => p.tables.flat(2)).filter(c => c.includes('[unclear')).length; $('tab-msg').textContent = n ? `${n} cell${n === 1 ? ' is' : 's are'} marked [unclear]. Type the right value, or the notes will say [unclear].` : ''; };
+  const list = Object.entries(pics).map(([i, p]) => {
+    const pair = el('section', null, 'pair2'), seen = el('div', null, 'seen'), side = el('div'), shot = el('div', null, 'shot'), img = el('img'), zoom = el('button', 'Larger picture'); pair.setAttribute('aria-label', name[i]);
+    img.src = `/picture/${id}/${i}`; img.alt = 'The picture from your file'; shot.tabIndex = 0; shot.append(img); zoom.onclick = () => { zoom.textContent = shot.classList.toggle('big') ? 'Smaller picture' : 'Larger picture'; };
+    seen.append(el('h3', name[i]), shot, zoom);
+    const draw = () => {
+      side.replaceChildren(...p.tables.flatMap((rows, n) => {
+        if (!rows.length) return [];
+        const wrap = el('div', null, 'cells'), table = el('table'), bar = el('div', null, 'row'), b = (text, go) => { const x = el('button', text); x.onclick = () => { go(); draw(); doubts(); }; bar.append(x); };
+        rows.forEach((r, y) => { const tr = el('tr'); r.forEach((c, x) => { const td = el('td'), f = el('input'), mark = () => f.classList.toggle('doubt', f.value.includes('[unclear')); f.value = f.title = c; f.setAttribute('aria-label', `Table ${n + 1}, ${y ? `row ${y}` : 'heading'}, column ${x + 1}`); if (!y) f.style.fontWeight = 600; f.oninput = () => { r[x] = f.title = f.value; mark(); doubts(); }; mark(); td.append(f); tr.append(td); }); table.append(tr); });
+        b('Add row', () => rows.push(rows[0].map(() => ''))); b('Add column', () => rows.forEach(r => r.push(''))); b('Remove table', () => { p.tables[n] = []; }); wrap.append(table); return [el('h3', `Table ${n + 1}`), wrap, bar];
+      }));
+      if (!p.tables.some(t => t.length)) side.append(el('p', 'No table here.'));
+      const more = el('button', 'Add a table'); more.onclick = () => { addTable(p); draw(); }; side.append(more);
+      if (p.text != null) { const d = el('details'), t = el('textarea'); d.append(el('summary', 'Check the other text of this page'), el('p', '[[TABLE 1]] shows where table 1 goes.', 'small'), t); t.value = p.text; t.setAttribute('aria-label', 'Other text of this page'); t.oninput = () => { p.text = t.value; }; side.append(d); }
+    };
+    draw(); pair.append(seen, side); return pair;
+  });
+  tableBox('Check each table', 'Compare every number with the picture. One wrong number makes every step that uses it wrong. Empty rows and columns are left out.', list,
+    act(next ? 'Tables are right, continue' : 'Save tables', async () => { await saveTables(pics); if (next) next(); }, true), act('Choose other pictures', () => pickTables(next)), act('Cancel', () => { desk.pics = pics; $('tables').close(); }));
+  doubts();
 }
 let asked = '';
 function paste(p, id) {  // drawn again only for a new message or a new piece, so that nothing the user typed is lost
@@ -352,9 +417,9 @@ function paste(p, id) {  // drawn again only for a new message or a new piece, s
   item('', label, row(use, ...(p.pieces ? [button('Start this answer again', () => post('restart', {}))] : []), ...(p.again ? [button('Skip the correction', () => post('skip', {}))] : [])));
   $('paste').replaceChildren(h, ...(news.textContent ? [news] : []), ol, status); h.focus({preventScroll: true}); $('paste').scrollIntoView({block: 'nearest'});
 }
-async function run(url, body, id) {
+async function run(url, body, id, then) {  // then: what follows instead of showing the notes
   again = null;
-  if (ACCOUNT[body.provider] && signed[body.provider] === false) { again = [url, body, id]; return signIn(); }
+  if (ACCOUNT[body.provider] && signed[body.provider] === false) { again = [url, body, id, then]; return signIn(); }
   busy = true; working = id; sync(); fail(); step(3); $('prog').hidden = false; $('prog').value = 0; $('msg').textContent = 'Starting'; panels.sync();
   try {
     await saving;
@@ -363,8 +428,9 @@ async function run(url, body, id) {
       const j = await api('/api/job/' + id); $('msg').textContent = j.message; $('prog').value = j.fraction; panels.say(j.message); if (body.provider) { clock(j, body); used(j.usage, body.provider); paste(j.paste, id); }
       if (j.state === 'running') { await new Promise(r => setTimeout(r, 700)); continue; }
       busy = false; sync(); $('prog').hidden = true;
-      if (j.state === 'done') { result = {...j.result, job: id}; editor = null; if (!url.startsWith('/api/make/')) makers = {}; setDirty(false); done(); if (url.startsWith('/api/make/')) makers[tab]?.node.querySelector('h2')?.scrollIntoView(); }
-      else { step(result ? 4 : 2); if (j.state === 'error') { $('msg').textContent = ''; if (ACCOUNT[body.provider] && j.message.includes('needs you to sign in')) { signed[body.provider] = false; signNote = ''; again = [url, body, id]; drawSign(); side('setup'); $('signin').scrollIntoView({block: 'nearest'}); } else fail(j.message); } panels.sync(); panels.say(j.message); }
+      if (j.state === 'done' && then) { step(result ? 4 : 2); $('msg').textContent = ''; panels.sync(); then(); }
+      else if (j.state === 'done') { result = {...j.result, job: id}; editor = null; if (!url.startsWith('/api/make/')) makers = {}; setDirty(false); done(); if (url.startsWith('/api/make/')) makers[tab]?.node.querySelector('h2')?.scrollIntoView(); }
+      else { step(result ? 4 : 2); if (j.state === 'error') { $('msg').textContent = ''; if (ACCOUNT[body.provider] && j.message.includes('needs you to sign in')) { signed[body.provider] = false; signNote = ''; again = [url, body, id, then]; drawSign(); side('setup'); $('signin').scrollIntoView({block: 'nearest'}); } else fail(j.message); } panels.sync(); panels.say(j.message); }
       return;
     }
   } catch (e) { busy = false; sync(); $('prog').hidden = true; paste(null); fail(e.message); panels.sync(); panels.say(e.message); }

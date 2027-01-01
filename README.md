@@ -151,7 +151,7 @@ For `llama-server`, start it on port 8080 with a context length of 24576 or more
    - The app never runs this code. Open the teacher notebook in Jupyter, VS Code or Google Colab and choose **Run All** before you share the student one.
 8. **Export:** copy or download. Everything is also saved in `Documents/NRVL_NotesMaker`, or in `output/` when you run from source.
 
-**What is sent to the AI:** the text of your files. Speaker notes and image files are not sent.
+**What is sent to the AI:** the text of your files. Speaker notes are not sent. Pictures are sent only when you choose **Let the AI read them** for [tables in pictures](#tables-in-pictures).
 
 - Claude uses your Claude sign-in directly with the model you choose. Gateway and model settings in `~/.claude/settings.json` are ignored, because a gateway model can return placeholder text. Usage counts towards your Claude plan.
 - Codex runs without your personal Codex settings, so it uses your ChatGPT sign-in directly.
@@ -219,6 +219,20 @@ Anything the AI contributed is labelled **Added**. Unreadable source content is 
 
 The app cannot show how much of your plan is left.
 
+## Tables in pictures
+
+A scanned page, a photo or a picture inside a file can hold a table. A blurred table is easy to misread, and one wrong number makes the whole solution wrong. So the app asks you to check it before the notes start:
+
+1. Add your files and select **Generate notes** or **Solve the paper**. If a picture may hold a table, the app shows it.
+2. Tick the pictures with a table and choose **Let the AI read them**. Each picture is one AI call and is sent to the AI you selected. You can also choose **Type them myself**, and nothing is sent.
+3. Compare each table with the picture beside it. Cells that the AI could not read are marked in red. Correct them, then select **Tables are right, continue**.
+
+- To check again later, select **Check tables** in the file list.
+- The AI can misread a number without marking it. Compare every number, not only the red cells.
+- A digit that you cannot read in the picture cannot be recovered. Use a sharper scan (300 DPI or more) or the original file.
+- Copilot copy and paste cannot send pictures, so you type those tables. Some local and free models cannot see pictures: choose another model, or type the tables.
+- The command line and the skill do not check tables in pictures. Use the app for such files.
+
 ## Free images
 
 This option is off until you select it.
@@ -273,7 +287,7 @@ Add `--images` for free images. For a local model, use `--provider local`, and `
 - **Scanned PDFs and photos:** the text recognition of macOS or Windows reads them on your computer. Formulas, tables and handwriting can be wrong, and drawings are not kept. HEIC photos work only on a Mac.
 - **New versions:** at the start, the app asks GitHub for the newest version. It sends nothing about you or your files. Select **Update** to see what is new, then **Update now** or **Not now**. The app downloads the new version, checks that the file is the one in the release, replaces itself and opens again. Your notes and settings stay. If something fails, the version that you have keeps working.
 - **PPTX:** SmartArt, scatter-chart data and WMF, EMF or SVG pictures are marked [unclear].
-- **Images:** the AI does not see them. It places them by position and description.
+- **Images:** the AI does not see them, except the pictures you let it read for tables. It places them by position and description.
 - **CSV:** only the first 200 rows are used.
 - **LaTeX:** Chinese, Japanese, Arabic, Indian scripts and emoji cannot be printed with pdfLaTeX here. The LaTeX shows a character code. The HTML is not affected.
 - **AI mistakes:** the source references and "Added" labels are written by the AI. Check important facts before class.
