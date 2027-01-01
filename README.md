@@ -126,7 +126,7 @@ For `llama-server`, start it on port 8080 with a context length of 24576 or more
 ## Use
 
 1. **Upload:** drop files or choose them. Several files make one set of notes. Unreadable files show the reason.
-2. **Options:** choose Both, LaTeX or HTML, and the AI provider. Open **Your branding** to add your college, course, name and logo. They are saved on this computer and are not sent to the AI.
+2. **Options:** choose **Notes** or **Solve a paper**. See [Solve a question paper](#solve-a-question-paper). Then choose Both, LaTeX or HTML, and the AI provider. Open **Your branding** to add your college, course, name and logo. They are saved on this computer and are not sent to the AI.
    - **Add free images from the web** adds pictures from [Wikimedia Commons](https://commons.wikimedia.org). See [Free images](#free-images).
 3. **Generate:** progress shows how many parts are finished. Cancel stops the AI at once.
    - **Time taken** counts from Generate to the end, and separates the AI from making the files. It keeps your last five runs until you close the app, so you can compare models.
@@ -186,7 +186,21 @@ Search and print show everything. In the PDF, a slider formula becomes a small t
 
 **In the PDF,** every section starts on a new page. A table or box that is too long for one page is closed on each page.
 
-**Question papers:** the teacher edition teaches the concept and solves every question. The student edition keeps the questions and leaves space for answers. The solutions are written by the AI, not an official answer key. If the AI does not mark a solution clearly, the student edition hides everything except the question, and a warning names the question.
+**AI can make mistakes.** The app shows this warning all the time. Check every answer, number and fact before you use or share the notes.
+
+## Solve a question paper
+
+Choose **Solve a paper**, then select **Solve the paper**. Each question gets the same parts, in the voice of a teacher who sits beside the student:
+
+1. the full question, and what it wants
+2. the idea you need, taught from the start
+3. where this is used in the real world
+4. the solution, step by step, with the reason for each step
+5. the points to remember, and how marks are usually lost
+
+The app finds questions that start with a number such as `Q1`, `Q.1`, `Question 1`, `1.` or `1)`. If it finds none, a warning asks you to check that every question is solved and that the student edition hides every solution.
+
+The student edition keeps the question, the idea and the real-world use, and leaves space for the answer. It hides the solution, the points to remember and the common mistakes. The solutions are written by the AI, not an official answer key. If the AI does not mark a solution clearly, the student edition hides everything except the question, and a warning names the question.
 
 Anything the AI contributed is labelled **Added**. Unreadable source content is marked **[unclear]**. `coverage.txt` lists slides, pages or sections that the notes do not use, or use only partly. When an answer leaves out more than half of the words of any part, the app asks the AI once more.
 

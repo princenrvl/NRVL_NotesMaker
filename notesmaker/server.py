@@ -207,7 +207,7 @@ def api_generate(jid):
     if not job["sources"]:
         return jsonify(error="None of these files can be used."), 400
     extra = chosen(data)
-    return start(job, lambda say: convert(job["sources"], output, provider, OUTPUT, say, job["cancel"], brand=brand.load(), logo=brand.logo(), images=data.get("images") is True, written=written, **engine(job, provider, extra)))
+    return start(job, lambda say: convert(job["sources"], output, provider, OUTPUT, say, job["cancel"], brand=brand.load(), logo=brand.logo(), images=data.get("images") is True, solve=data.get("solve") is True, written=written, **engine(job, provider, extra)))
 
 
 def chosen(data):

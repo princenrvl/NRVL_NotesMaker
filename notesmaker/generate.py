@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from . import animate, tools, usage
 from .arithmetic import mistakes
 from .explore import checked
+from .extract import by_question
 from .inline import _COMMANDS
 
 CHUNK = 7000           # characters of source per AI call
@@ -156,6 +157,37 @@ TEXT FORMAT inside string fields
 """.replace("@KINDS@", "\n".join(f"    {name}: {what}" for name, (_, what) in animate.KINDS.items()))
 
 
+# Used instead of the question paper rules above when the teacher chooses "Solve a paper".
+SOLVE = r"""THE SOURCE IS A QUESTION PAPER, AND YOU ARE THE TEACHER WHO SOLVES IT
+These rules come before DEPTH and before the quiz rule: write no quiz blocks, and no glossary entry that gives an answer away.
+- If the source has an opening with the subject, duration or marks, start with a short section on the paper, with a table of its questions, topics and marks.
+- Then one section per question, in the order of the paper. Each section has these parts, in this order:
+  1. The full question with every part, value, table and mark, origin "source".
+  2. A "subheading" block "What the question wants", then a short paragraph: what to find, and which words in the question tell you so. Origin "added". Give no hint of the result.
+  3. A "subheading" block "The idea you need", then the concept taught from the start, with an "intuition" or "analogy" callout, and its equation if it has one. Origin "added". Do not solve anything here.
+  4. A "subheading" block "Where this is used", then one concrete real-world application: name the kind of organisation, the decision it makes and how this idea helps. Origin "added". Never use the values or the answer of the question.
+  5. A "subheading" block "Step by step", then the solution of every part, origin "answer". Use a "worked" block for each calculation. Each step says what you do and why it comes next.
+     For a written question, give a full model answer with one point per mark, using paragraphs, lists, tables and "flow" blocks. Put the words that earn marks in **bold**.
+     If the question has a choice ("OR"), solve every option.
+  6. A "takeaway" callout with the title "Remember this", origin "answer": the one or two points to keep.
+  7. A "caution" callout, origin "answer": how marks are usually lost on this question.
+- Every block from part 5 to the end has origin "answer", also its subheading, flows, tables and callouts.
+- If a question cannot be solved because a value or a figure is missing, say so with [unclear], state the assumption you make, and then solve it.
+
+VOICE: write like a good teacher who sits beside one student with the paper on the table.
+- Speak to the student as "you", and use "we" when you work together: "We know the distances, so now we can pick the nearest centre."
+- Before a step that often confuses students, say what they probably wonder, then answer it.
+- Mix short and longer sentences. Be warm and direct. Use everyday words, and contractions where they sound natural.
+- Be specific to this question. Do not open every section in the same way, and do not praise the question or the student.
+- Avoid stock phrases such as "let's dive in", "delve", "in today's world", "it is important to note", "plays a crucial role", "in conclusion" and "unlock".
+- Do not claim to be a person, and do not make up memories, students or classroom stories.
+
+"""
+SOLVE_PROMPT = re.sub(r"IF THE SOURCE IS A QUESTION PAPER.*?(?=TEXT FORMAT)", lambda _: SOLVE, PROMPT, flags=re.S)
+NO_NUMBERS = ("No question numbers were found in {}, so the app could not check that every question is solved or that the student edition hides every solution. "
+              "Check both before you share the notes. Numbers such as Q1, Question 1, 1. or 1) at the start of a line are found.")
+
+
 def make_chunks(units, most=CHUNK):
     """Group units into calls of about `most` characters; split a unit only when it is too long alone."""
     parts = []
@@ -178,23 +210,23 @@ def make_chunks(units, most=CHUNK):
     return chunks
 
 
-def _prompt(chunk, n=1, total=1, others=()):
+def _prompt(chunk, n=1, total=1, others=(), solve=False):
     context = ""
     if total > 1:
         context = f"\nThis is part {n} of {total} of one document. "
         if others:  # the parts are written at the same time, so each one is told what the others hold
             context += f'Other parts cover: {"; ".join(others)[:1500]}. Do not write about those: cover only the SOURCE below.'
     body = "\n\n".join(f"=== UNIT {u['id']} ({u['label']}) ===\n{text}" for u, text in chunk)
-    return f"{PROMPT}{context}\n\nSOURCE BEGINS\n{body}\nSOURCE ENDS\n"
+    return f"{SOLVE_PROMPT if solve else PROMPT}{context}\n\nSOURCE BEGINS\n{body}\nSOURCE ENDS\n"
 
 
-def rewrite_prompt(chunk, title, section, others, request):
+def rewrite_prompt(chunk, title, section, others, request, solve=False):
     ask = f'\nThe notes "{title}" are finished, but the teacher wants the section "{section}" written again. Return only that section, with no glossary block.'
     if others:
         ask += f' The same source also has these finished sections, so do not cover their topics: {"; ".join(others)}.'
     if request.strip():
         ask += f"\nThe teacher's request, which comes before the DEPTH rules but not before the other RULES: {request.strip()[:1000]}"
-    return _prompt(chunk) + ask + "\n"
+    return _prompt(chunk, solve=solve) + ask + "\n"
 
 
 def _in_prompt(provider, exe):
@@ -451,7 +483,7 @@ def _formulas(block):
 
 def _question(unit):
     """"Q3" for a unit that is a question of a paper, else None."""
-    m = re.search(r", (Q[a-z]*\.?\s*\d+)$", unit["label"])
+    m = re.search(r", (Q[a-z]*\.?\s*\d+(?: \(.+\))?)$", unit["label"])
     return m and m[1]
 
 
@@ -535,17 +567,19 @@ def _topic(text, label):
     return head[1].strip()[:80] if head else label
 
 
-def generate(sources, provider, progress=lambda message, fraction: None, cancel=None, call=_call, written=None):
+def generate(sources, provider, progress=lambda message, fraction: None, cancel=None, call=_call, written=None, solve=False):
     """Return the shared notes document used by both renderers.
+    solve: the files are question papers, to be solved question by question.
     written: a dict that remembers finished parts, so that a run after a failure, or with one more file, asks only for the rest."""
-    units = [u for s in sources for u in s.units]
+    split = [by_question(s) if solve else (s.units, True) for s in sources]
+    units = [u for found, _ in split for u in found]
     images = {i: im for s in sources for i, im in s.images.items()}
     ids = {u["id"] for u in units}
     chunks = make_chunks(units, getattr(call, "room", CHUNK))
     if not chunks:
         raise GenerateError("There is no readable text to turn into notes.")
     written, total = {} if written is None else written, len(chunks)
-    keys = [json.dumps([provider, getattr(call, "model", ""), [(u["id"], u["label"], text) for u, text in chunk]]) for chunk in chunks]
+    keys = [json.dumps([provider, getattr(call, "model", ""), solve, [(u["id"], u["label"], text) for u, text in chunk]]) for chunk in chunks]
     if all(k in written for k in keys):  # the same files again: the teacher wants a new version
         for k in keys:
             del written[k]
@@ -564,7 +598,7 @@ def generate(sources, provider, progress=lambda message, fraction: None, cancel=
                 raise Cancelled()
             others = [_topic(text, u["label"]) for i, chunk in enumerate(chunks) if i != n for u, text in chunk]
             try:
-                written[keys[n]] = _write(provider, _prompt(chunks[n], n + 1, total, list(dict.fromkeys(others))), chunks[n], ids, images, say, halt, call)
+                written[keys[n]] = _write(provider, _prompt(chunks[n], n + 1, total, list(dict.fromkeys(others)), solve), chunks[n], ids, images, say, halt, call)
             except BaseException:
                 stop.set()  # no use in finishing the other parts
                 raise
@@ -579,7 +613,9 @@ def generate(sources, provider, progress=lambda message, fraction: None, cancel=
     for k in list(written)[:-KEEP]:
         del written[k]
     answers = [r.result() for r in runs]
-    return assemble(next((title for title, _ in answers if title), "Notes"), [s for _, sections in answers for s in sections], units, images)
+    doc = assemble(next((title for title, _ in answers if title), "Notes"), [s for _, sections in answers for s in sections], units, images)
+    lost = [NO_NUMBERS.format(s.name) for s, (_, found) in zip(sources, split) if not found]
+    return {**doc, "solve": solve, "warnings": lost + doc["warnings"]}
 
 
 WRONG_SUM = " [unclear: this calculation does not add up, check it]"

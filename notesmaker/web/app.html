@@ -61,8 +61,9 @@ pre{margin:0;padding:1rem;font:1rem/1.5 var(--mono);white-space:pre-wrap;color:#
 
 dialog{max-width:min(26rem,calc(100vw - 2rem));padding:1.75rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-align:center}#shelf{width:min(max(40rem,50vw),calc(100vw - 2rem));max-width:none;text-align:left}#s-list{max-height:50vh;overflow:auto;margin:0 0 1rem}#s-list li{display:grid;grid-template-columns:1fr auto;gap:0 1rem;align-items:center}#s-list button{grid-column:2;grid-row:1/3}#update,#export,#brand,#model-box,#use-box{width:min(max(40rem,50vw),calc(100vw - 2rem));max-width:none;text-align:left}#u-news{max-height:45vh;overflow:auto;margin:1rem 0;padding:0 1rem;border:1px solid var(--line);border-radius:8px}#u-news h3{font-size:1rem}#u-bar{width:100%}dialog::backdrop{background:#0008}dialog a{color:var(--accent)}
 details{margin-top:1rem}summary{cursor:pointer;font-weight:600}
+#care{margin:0;padding:.15rem 1.5rem;text-align:center;background:var(--tint);border-top:1px solid var(--line)}
 /* The app fits its window without scrolling. Long texts, such as the notes, move inside their own box. A column scrolls only when the window is too small for it. */
-body{height:100vh;display:flex;flex-direction:column}main{flex:1;min-height:0;gap:.75rem;padding:0 1.25rem 1rem;align-items:stretch;grid-template-columns:clamp(39rem,38vw,46rem) minmax(0,1fr)}
+body{height:100vh;display:flex;flex-direction:column}main{flex:1;min-height:0;gap:.75rem;padding:0 1.25rem .5rem;align-items:stretch;grid-template-columns:clamp(39rem,38vw,46rem) minmax(0,1fr)}
 header button{padding:.4rem .7rem}main>div{position:relative;min-height:0;overflow:auto;padding:4px}#setup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;align-content:start}#out{display:flex;flex-direction:column}
 .card{padding:.8rem 1rem}.card+.card{margin-top:0}#h-opt+fieldset{margin-top:0}#side{display:none}#side [aria-pressed=true]{background:var(--tint);border-color:var(--accent);color:var(--accent);font-weight:600}
 #out>.card{flex:none}#out>#pre{flex:1 1 auto;min-height:20rem;display:flex;flex-direction:column}.view{position:relative;flex:1;height:auto;min-height:0}.view>iframe{position:absolute;inset:0}#paste:not([hidden])~#pre{display:none}
@@ -91,10 +92,11 @@ header button{padding:.4rem .7rem}main>div{position:relative;min-height:0;overfl
 <div id="used"><h3>AI used</h3><p id="u-now">Shown after the first AI answer.</p><button id="u-open" hidden>Details</button></div>
 </section>
 <section class="card" aria-labelledby="h-opt"><h2 id="h-opt" class="sr">Options</h2>
+<fieldset><legend class="sr">What to make</legend>
+<label><input type="radio" name="make" value="notes" checked>Notes</label><label><input type="radio" name="make" value="solve">Solve a paper</label></fieldset>
 <fieldset><legend>Output</legend>
 <label><input type="radio" name="output" value="both" checked>Both</label><label><input type="radio" name="output" value="latex">LaTeX</label><label><input type="radio" name="output" value="html">HTML</label></fieldset>
-<fieldset><legend class="sr">Images</legend><label><input type="checkbox" id="images" aria-describedby="i-help">Add free web images</label>
-<p class="small" id="i-help" style="margin:0">Free to reuse. Two more AI calls.</p></fieldset>
+<fieldset><legend class="sr">Images</legend><label><input type="checkbox" id="images">Add free web images</label></fieldset>
 <fieldset><legend>AI provider</legend>
 <label><input type="radio" name="provider" value="claude" checked>Claude</label><label><input type="radio" name="provider" value="codex">Codex</label><label><input type="radio" name="provider" value="copilot">GitHub Copilot</label><label><input type="radio" name="provider" value="paste">Copilot copy and paste</label><label><input type="radio" name="provider" value="local">Local model</label><label><input type="radio" name="provider" value="api">Free web API</label></fieldset>
 <p id="p-more" hidden style="margin:0 0 .6rem"><button id="more-open"></button></p>
@@ -150,6 +152,7 @@ header button{padding:.4rem .7rem}main>div{position:relative;min-height:0;overfl
 <p><strong>An NRVL Apps Product.</strong><br>Created by NRVL in NRVL Labs.</p>
 <p>GitHub: <a href="https://github.com/princenrvl" target="_blank" rel="noopener">github.com/princenrvl</a></p>
 <p class="small">Open source under the MIT License.</p><form method="dialog"><button class="main">Close</button></form></dialog>
+<p id="care" role="note"><strong>AI can make mistakes.</strong> Check every answer, number and fact before you use or share it.</p>
 <script>
 const $ = id => document.getElementById(id), radio = n => document.querySelector(`input[name=${n}]:checked`).value;
 let tools = {}, job = null, rounds = null, ready = false, busy = false, result = null, tab = 'html', picked = [], dirty = false, editor = null, makers = {};
@@ -166,12 +169,12 @@ async function api(url, opt) {
   return data;
 }
 const NOTICE = {
-  claude: 'The text of your files is sent to Anthropic and counts towards your Claude plan.',
-  codex: 'The text of your files is sent to OpenAI and counts towards your ChatGPT plan.',
-  copilot: 'The text of your files is sent to GitHub Copilot and counts towards your Copilot plan.',
+  claude: 'File text is sent to Anthropic and counts towards your Claude plan.',
+  codex: 'File text is sent to OpenAI and counts towards your ChatGPT plan.',
+  copilot: 'File text is sent to GitHub Copilot and counts towards your Copilot plan.',
   paste: 'You paste the text of your files into Microsoft Copilot, so it is sent to Microsoft. Long files need several rounds.',
-  local: 'The text of your files stays on this computer. A local model is slower and makes more mistakes, so check the notes with care.',
-  api: 'The text of your files is sent to the service you choose. Free services, such as free Gemini, may use or review it. Do not send private or student data.'};
+  local: 'File text stays on this computer. A local model is slower and makes more mistakes.',
+  api: 'File text is sent to the service you choose. Free services may use or review it. Do not send private or student data.'};
 const KEYS = {gemini: 'aistudio.google.com', groq: 'console.groq.com', openrouter: 'openrouter.ai'};
 const service = () => $('service').value || $('address').value.trim();
 function pickModel(list) {
@@ -198,11 +201,12 @@ function provider() {
 $('find').onclick = find; $('service').onchange = () => { $('key').value = ''; provider(); }; $('address').oninput = $('key').oninput = () => { search++; pickModel([]); };
 function sync() {
   const missing = tools[radio('provider')] === false, web = !$('more').hidden;
-  $('notice').textContent = NOTICE[radio('provider')] + ' Speaker notes and image files are not sent' + (radio('provider') === 'local' ? ' to the model.' : '.') + ($('images').checked ? ' Short search words about your topics are sent to Wikimedia Commons, and to Openverse when Commons is busy, to find images.' : '');
+  $('notice').textContent = NOTICE[radio('provider')] + ' Speaker notes and images are not sent' + (radio('provider') === 'local' ? ' to the model.' : '.') + ($('images').checked ? ' Images are free to reuse and need two more AI calls. Short search words about your topics are sent to Wikimedia Commons, and to Openverse when Commons is busy, to find images.' : '');
   if (rounds && ready) {
     const by = radio('provider') === 'paste', n = by ? rounds.pastes : rounds.calls;
     $('reading').textContent = `This needs at least ${n} ${by ? 'copy and paste round' : 'AI call'}${n === 1 ? '' : 's'}.`;
   }
+  const solve = radio('make') === 'solve'; $('go').textContent = solve ? 'Solve the paper' : 'Generate notes';
   $('go').disabled = !ready || busy || missing || (web && !$('model').value);
   ['service', 'address', 'key', 'model', 'find', 'images'].forEach(i => { $(i).disabled = busy; });
   $('cancel').hidden = !busy; $('pick').disabled = busy;
@@ -236,6 +240,7 @@ async function signIn() {
 }
 $('s-go').onclick = signIn; addEventListener('focus', account);
 $('images').onchange = sync;
+document.querySelectorAll('[name=make]').forEach(i => i.onchange = () => { sync(); if (!result) show(); });
 document.querySelectorAll('[name=provider]').forEach(i => i.onchange = () => { again = null; signNote = ''; provider(); sync(); account(); if (radio('provider') === 'api') $('model-box').showModal(); });
 api('/api/status').then(t => { tools = t; if (!t.claude) document.querySelector(t.codex ? '[value=codex]' : t.copilot ? '[value=copilot]' : '[value=local]').checked = true; provider(); sync(); account();
   if (!t.pandoc) fail('Pandoc is missing. It is needed for Word, HTML, Markdown and notebook files, and for equations. Get it from pandoc.org/installing.html'); }).catch(e => fail(e.message));
@@ -291,7 +296,7 @@ const ai = () => ({provider: radio('provider'), ...($('more').hidden ? {} : {ser
 const noAI = () => tools[radio('provider')] === false || (!$('more').hidden && !$('model').value);
 const panels = {sync: () => [editor, ...Object.values(makers)].forEach(p => p && p.sync()), say: m => [editor, ...Object.values(makers)].forEach(p => p && p.say(m))};
 const setDirty = on => { dirty = on; $('unsaved').hidden = !on; panels.sync(); };
-$('go').onclick = () => { if (!dirty || confirm('You have unsaved changes in the Edit tab. Make new notes and lose them?')) run('/api/generate/' + job, {output: radio('output'), images: $('images').checked, ...ai()}, job); };
+$('go').onclick = () => { if (!dirty || confirm('You have unsaved changes in the Edit tab. Make new notes and lose them?')) run('/api/generate/' + job, {output: radio('output'), images: $('images').checked, solve: radio('make') === 'solve', ...ai()}, job); };
 const span = s => { s = Math.round(s); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
 const who = b => (b.model ? `${b.model} (${b.provider === 'local' ? 'local' : 'web API'})` : {claude: 'Claude', codex: 'Codex', copilot: 'GitHub Copilot', paste: 'the Copilot app'}[b.provider]);
 function clock(j, body) {  // the AI time includes waiting for its server, which is the part a model or API decides
@@ -382,6 +387,7 @@ async function show() {
   document.querySelectorAll('[role=tab]').forEach(t => { const on = t.id === 't-' + tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
   const v = $('view'), ed = radio('edition'), name = tab === 'cards' || tab === 'practice' ? tab + '.html' : tab === 'sheet' ? (result?.files['sheet.pdf'] ? 'sheet.pdf' : 'sheet.html') : `${ed}.${tab}`; v.setAttribute('aria-labelledby', 't-' + tab);
   const say = (h, ...ps) => { const d = el('div', null, 'empty'); d.append(el('h2', h), ...ps.map(p => el('p', p))); v.replaceChildren(d); };
+  if (!result && radio('make') === 'solve') return say('Solve a question paper', 'Add the paper, then select Solve the paper. Each question is explained and solved step by step, with a real-world use and the points to remember. The student edition hides the solutions.');
   if (!result) return say('No notes yet', 'Add your files, choose the output, then select Generate notes. The notes appear here.');
   buttons(ed);
   if (tab === 'edit') { if (!editor) { say('Opening the notes…'); try { editor = await makeEditor(); } catch (e) { return say('These notes cannot be edited', e.message); } if (tab !== 'edit') return; } v.replaceChildren(editor.node); editor.grow(); return; }

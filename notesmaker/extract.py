@@ -238,6 +238,62 @@ def _by_heading(text, src):
     src.add(label if count else "whole file", "\n".join(buf))
 
 
+ASKS = re.compile(r"[\s#*_]*[Qq](?:ues(?:tion)?|UES(?:TION)?)?\s*[.:-]?\s*(?:[Nn][Oo]\.?\s*)?(\d{1,3})(?!\d|\.\d|\s+(?:19|20)\d\d|\s+(?:is|are|and|to|or|carries|has|must|should)\b)()")
+COUNTS = re.compile(r" {0,3}(?:#+\s+)?[*_]*(\d{1,2})\\?([.)])(?=[\s*_]|$)")
+PART = re.compile(r"[\s#*_]*(?:section|part|unit|module)\b", re.I)
+ADVICE = re.compile(r"[\s#*_]*(?:general\s+)?(?:instructions?|notes?|guidelines|rules)\b", re.I)
+
+
+def _questions(lines, style, advice=True):
+    """[(line number, question number, part of the paper)]. advice: a numbered list below "Instructions" is not a question."""
+    found, last, part, fresh, mark, fence, skip, again = [], 0, "", True, None, None, 0, 0
+    for i, line in enumerate(lines):
+        fenced = re.match(r"\s*(`{3,}|~{3,})", line)
+        if fenced:
+            fence = None if fence and fenced[1].startswith(fence) else fence or fenced[1]
+        if fence or fenced:
+            continue
+        m = style.match(line)
+        if not m:
+            if PART.match(line):
+                part, fresh, skip = re.sub(r"\W+", " ", line).strip()[:30], True, 0
+                again = 0
+            elif advice and style is COUNTS and not found and ADVICE.match(line):
+                skip = 1  # its list comes next
+            continue
+        n = int(m[1])
+        if skip and n == 1:
+            skip = (skip + 1) % 3  # the second list that starts at 1 holds the questions
+        if skip or (mark and m[2] != mark):  # "1)" below "1." is an option or a smaller part
+            continue
+        if n == 1 and last and not fresh and re.match(r" {0,3}\d+[.)]  ", line):  # a Word list starts again at 1 after a table or a plain line
+            n = last + 1
+            again = n - 1
+        elif again:
+            n += again
+        # shortcut: a list inside a question that has the same style and the next number is read as a question; compare indents when papers need that.
+        if (fresh and (n == 1 or style is ASKS)) or (n == last + 1 if style is COUNTS else n > last):
+            found.append((i, n, part))
+            last, fresh, mark = n, False, m[2]
+    return found
+
+
+def by_question(src):
+    """The units of a question paper again, one for each question: [units], True when questions were found. Changes nothing in src."""
+    lines = "\n\n".join(u["text"] for u in src.units).split("\n")
+    found = _questions(lines, ASKS) or _questions(lines, COUNTS) or _questions(lines, COUNTS, advice=False)
+    if not found:
+        return src.units, False
+    out, seen = Source(src.name, src.key, src.image_dir), set()
+    out.add("opening", "\n".join(lines[:found[0][0]]), "\n\n".join(f"{u['label'].split(', ')[-1]}: {u['notes']}" for u in src.units if u["notes"]))
+    for (i, n, part), (end, *_) in zip(found, [*found[1:], (len(lines),)]):
+        lines[i] = re.sub(r"\d+", str(n), lines[i], count=1)
+        label = f"Q{n} ({part})" if n in seen and part else f"Q{n}"
+        seen.add(n)
+        out.add(label, "\n".join(lines[i:end]))
+    return out.units, True
+
+
 def _doc(path, src, head):
     if head[:5] == b"{\\rtf":
         return _pandoc(path, src, "rtf")

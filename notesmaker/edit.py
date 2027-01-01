@@ -52,7 +52,7 @@ def redo(doc, index, request, provider, progress=lambda message, fraction: None,
     chunk = [pair for part in make_chunks(units) for pair in part]
     elsewhere = {b["image_id"] for s in others for b in s["blocks"] if b["type"] == "image"}
     images = {i: im for i, im in doc["images"].items() if i not in elsewhere}
-    _, new = _write(provider, rewrite_prompt(chunk, doc["title"], was["title"], [s["title"] for s in shared], request), chunk,
+    _, new = _write(provider, rewrite_prompt(chunk, doc["title"], was["title"], [s["title"] for s in shared], request, doc.get("solve", False)), chunk,
                     {u["id"] for u in units}, images, lambda sec, again: progress(f"Writing the section again with {provider}{again}: {sec} s", 0.3),
                     cancel, whole=not shared and not request.strip(), **kw)  # "shorter" may leave things out
     warnings = hide_solutions([*new, *copy.deepcopy(shared)], units)

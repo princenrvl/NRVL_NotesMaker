@@ -1439,3 +1439,82 @@ def test_update_through_the_app(tmp_path, monkeypatch):
     client.post("/api/update", **at)
     client.post("/api/update/cancel", **at)
     assert wait_for(lambda: state()["state"] == "cancelled") and len(ended) == 1
+
+
+# ---------- solve a question paper ----------
+
+def paper(*pages, notes=""):
+    src = ex.Source("exam.pdf", "f1", ".")
+    for n, text in enumerate(pages, 1):
+        src.add(f"page {n}", text, notes)
+    return src
+
+
+def asked(*pages):
+    units, found = ex.by_question(paper(*pages))
+    return [u["label"].split(", ")[1] for u in units] if found else None
+
+
+@pytest.mark.parametrize("first,second", [
+    ("Q1. Are trees stable?", "Q2. Why?"), ("Q.1 Explain.", "Q.2 Why?"), ("**Question 1:** Explain.", "**Question 2:** Why?"), ("## QUESTION 1 is PCA linear?", "## QUESTION 2"),
+    ("1. Explain.", "2. Why?"), ("1) Explain.", "2) Why?"), (r"1\. Explain.", r"2\. Why?"), ("**1.** Explain.", "**2.** Why?"), ("Ques No. 1 Explain.", "Ques No. 2 Why?")])
+def test_question_numbers_are_found(first, second):
+    if "is PCA" in first:  # "Question 1 is compulsory" is advice, not the question
+        assert asked(first, second) == ["opening", "Q2"]
+    else:
+        assert asked(f"Exam, 20 marks\n\n{first}\na) part\n", f"rest of it\n{second}") == ["opening", "Q1", "Q2"]
+
+
+def test_other_numbers_are_not_questions():
+    assert asked("Instructions:\n1. Answer all.\n2. No phones.\n3. Write clearly.\n\n1. Explain.\n2. Why?") == ["opening", "Q1", "Q2"]
+    assert asked("Note: answer all.\n1. Explain.\n2. Why?") == ["opening", "Q1", "Q2"]
+    assert asked("1. Pick one.\n1) a\n2) b\n3) c\n2. Why?\n1.5 is the mean.\n~~~~\n3. code\n~~~~") == ["Q1", "Q2"]
+    assert asked("Section A\n1. Explain.\n2. Why?\nSection B\n1. Prove.") == ["opening", "Q1", "Q2", "Q1 (Section B)"]
+    assert gen._question({"label": "exam.pdf, Q1 (Section B)"}) == "Q1 (Section B)"
+    assert asked("Q1. Explain.\nQ2. Use Table 1.\nQ1 again\nQ2 (continued)\nQ3 2024 sales fell.") == ["Q1", "Q2"]
+    assert asked("No numbers here.") is None
+
+
+def test_word_lists_that_start_again_are_still_separate_questions(tmp_path):
+    md = "1. Read the table.\n\n    | a | b |\n    |---|---|\n    | 1 | 2 |\n\n    a) part\n\n2. Explain bagging.\n\n3. Run k-means.\n"
+    subprocess.run([tools.find("pandoc"), "-f", "markdown", "-o", str(tmp_path / "p.docx")], input=md.encode(), check=True)
+    units, found = ex.by_question(ex.extract(tmp_path / "p.docx", "f1", tmp_path / "img"))
+    assert found and [u["label"] for u in units] == ["p.docx, Q1", "p.docx, Q2", "p.docx, Q3"]
+    assert "2.  Explain bagging" in units[1]["text"] and "3.  Run k-means" in units[2]["text"]
+
+
+def test_splitting_keeps_text_notes_and_the_file():
+    src = paper("Head\n1. Explain [[IMAGE f1img1: plot]]", "more\n2. Why?", notes="private")
+    before = json.dumps(src.units)
+    units, _ = ex.by_question(src)
+    assert json.dumps(src.units) == before and len({u["id"] for u in units}) == 3
+    assert "IMAGE f1img1" in units[1]["text"] and "more" in units[1]["text"] and "private" in units[0]["notes"]
+    assert "private" not in "".join(u["text"] for u in units)
+
+
+def test_solving_has_its_own_rules_cache_and_warning(monkeypatch):
+    prompts, written = [], {}
+
+    def call(provider, prompt, cancel, tick, *a, **k):
+        prompts.append(prompt)
+        ids = re.findall(r"=== UNIT (\w+)", prompt)
+        block = lambda origin, text: {"type": "paragraph", "origin": origin, "text": text}
+        text = prompt.split("SOURCE BEGINS")[1].split("SOURCE ENDS")[0]
+        return {"title": "Exam", "sections": [{"title": "One", "source_ids": ids, "blocks": [block("source", text), block("added", "the idea"), block("answer", "SECRET")]}]}
+
+    src = paper("Compare the mean and the median of these salaries.\n- first point\n- second point")
+    notes = gen.generate([src], "claude", call=call, written=written)
+    solved = gen.generate([src], "claude", call=call, written=written, solve=True)
+    assert len(prompts) == 2 and "VOICE:" not in prompts[0] and "VOICE:" in prompts[1]
+    assert "IF THE SOURCE IS A QUESTION PAPER" in prompts[0] and "IF THE SOURCE IS A QUESTION PAPER" not in prompts[1] and "TEXT FORMAT" in prompts[1]
+    assert not notes["warnings"] and "No question numbers" in solved["warnings"][0]
+    assert "SECRET" not in json.dumps(gen.student_edition(solved)["sections"])
+    from notesmaker import edit
+    edit.redo(solved, 0, "", "claude", call=call)
+    edit.redo({k: v for k, v in notes.items() if k != "solve"}, 0, "", "claude", call=call)  # notes made by an older version
+    assert "VOICE:" in prompts[2] and "VOICE:" not in prompts[3]
+
+
+def test_app_always_warns_about_mistakes():
+    page = (Path(gen.__file__).parent / "web/app.html").read_text("utf-8")
+    assert "AI can make mistakes." in page.split("</main>")[1].split("<script>")[0]  # outside both sides, so no window size hides it
