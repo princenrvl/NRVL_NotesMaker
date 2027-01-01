@@ -203,7 +203,7 @@ The app finds questions that start with a number such as `Q1`, `Q.1`, `Question 
 
 The student edition keeps the question, the idea and the real-world use, and leaves space for the answer. It hides the solution, the points to remember and the common mistakes. The solutions are written by the AI, not an official answer key. If the AI does not mark a solution clearly, the student edition hides everything except the question, and a warning names the question.
 
-**Created by NRVL Apps** is in every file and on every PDF page. Your branding does not replace it, and the app does not save a file without it.
+**Created by NRVL Apps** is once at the end of every file. Your branding does not replace it, and the app does not save a file without it.
 
 Anything the AI contributed is labelled **Added**. Unreadable source content is marked **[unclear]**. `coverage.txt` lists slides, pages or sections that the notes do not use, or use only partly. When an answer leaves out more than half of the words of any part, the app asks the AI once more.
 
@@ -295,3 +295,5 @@ The tests use a stand-in for the AI, so they cost nothing. `samples/make_samples
 An NRVL Apps Product. Created by NRVL in NRVL Labs. GitHub: [princenrvl](https://github.com/princenrvl)
 
 Open source under the [MIT License](LICENSE).
+
+If this app helps you, please keep the line **Created by NRVL Apps** in the notes you share and in your own versions of the app. It is a request, not a licence rule: a token of appreciation for the work behind it.

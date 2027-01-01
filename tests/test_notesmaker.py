@@ -1565,6 +1565,7 @@ def test_no_file_is_saved_without_the_credit(tmp_path, monkeypatch):
                 assert "<style>footer" not in text and "<!--</p>" not in text
             if name.endswith(".tex"):
                 assert "\\fancyfoot{}" not in text and text.count("\\end{document}") == 1
+                assert text.count(brand.CREDIT) == 2  # once on the last page, once in the hidden file details
     monkeypatch.setattr(HtmlRenderer, "render", lambda self: "<p>notes</p>")
     with pytest.raises(RuntimeError, match="credit line"):
         pipeline.convert([src], "html", "claude", tmp_path / "second", call=fake_ai())
