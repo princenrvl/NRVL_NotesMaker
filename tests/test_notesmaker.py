@@ -481,7 +481,7 @@ def test_student_files_never_hold_solutions(aided):
 def test_cards_and_quiz(aided):
     _, folder = aided
     lines = (folder / "flashcards-student.txt").read_text("utf-8").splitlines()
-    cards = [x.split("\t") for x in lines[3:]]
+    cards = [x.split("\t") for x in lines if not x.startswith("#")]
     assert lines[:2] == ["#separator:tab", "#html:true"] and lines[2].startswith("#deck:Clusters: a k lesson")
     assert [len(c) for c in cards] == [2] * 4  # a definition, one new term, two quiz questions; "Clusters" is not repeated
     assert cards[1][0].startswith("&#35;tag &lt;b&gt;") and r"\(k\)" in cards[2][0] and '"' not in "".join(lines)
@@ -1127,7 +1127,7 @@ def test_usage_of_each_command(tmp_path, monkeypatch):
 def test_codex_error_does_not_show_the_notes(tmp_path, monkeypatch):
     exe = fake_command(tmp_path, "codex", "print('{\"type\":\"item.completed\",\"item\":{\"text\":\"a neural network connection\"}}')\nprint('{\"type\":\"error\",\"message\":\"Model X is not supported.\"}')\nsys.exit(1)")
     monkeypatch.setattr(tools, "find", lambda name: exe)
-    with pytest.raises(gen.GenerateError, match="codex stopped with an error: Model X is not supported.$"):
+    with pytest.raises(gen.GenerateError, match="^codex cannot use this model .* It said: Model X is not supported.$"):
         gen._call("codex", "x", None, lambda s: None)
 
 
@@ -1518,3 +1518,53 @@ def test_solving_has_its_own_rules_cache_and_warning(monkeypatch):
 def test_app_always_warns_about_mistakes():
     page = (Path(gen.__file__).parent / "web/app.html").read_text("utf-8")
     assert "AI can make mistakes." in page.split("</main>")[1].split("<script>")[0]  # outside both sides, so no window size hides it
+
+
+# ---------- choosing a model ----------
+
+def test_each_command_lists_its_models(tmp_path, monkeypatch):
+    use = lambda name, body: monkeypatch.setattr(tools, "find", lambda n, exe=fake_command(tmp_path, name, body): exe)
+    names = lambda provider: [m["model"] for m in gen.models(provider)]
+    assert names("claude")[0] == "sonnet" and "opus" in names("claude")
+    catalog = {"models": [{"slug": "gpt-a", "display_name": "GPT A", "visibility": "list"}, {"slug": "inner", "visibility": "hide"}, {"slug": "--bad", "visibility": "list"}]}
+    use("codex", f"assert sys.argv[1:] == ['debug', 'models']\nprint(json.dumps({catalog!r}))")
+    assert gen.models("codex") == [{"model": "", "name": "Default model"}, {"model": "gpt-a", "name": "GPT A"}]
+    shown = '  `mode`: a mode\n    - "plan"\n\n  `model`: AI model to use\n    - "m-1"\n    - "m-2"\n\n  `tier`: x\n    - "high"'
+    use("copilot", f"print({shown!r})")
+    assert names("copilot") == ["", "m-1", "m-2"]
+    use("copilot", "sys.exit('unknown command')")
+    assert gen.models("copilot") == [{"model": "", "name": "Default model (no list available)"}]
+
+
+@pytest.mark.parametrize("provider,option", [("claude", "--model"), ("codex", "-m"), ("copilot", "--model")])
+def test_chosen_model_reaches_the_command(provider, option, tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "find", lambda name: "/bin/x")
+    monkeypatch.setattr(gen, "_in_prompt", lambda *a: False)
+    cmd = gen.command(provider, tmp_path, model="some-model")
+    assert cmd[cmd.index(option) + 1] == "some-model"
+    assert ("sonnet" in gen.command(provider, tmp_path)) == (provider == "claude") and (provider == "claude" or option not in gen.command(provider, tmp_path))
+    call = pipeline.choose(provider, model="some-model")["call"]
+    assert call.model == "some-model" and call.keywords["model"] == "some-model"
+    for bad in ("--help", "a b", "a&calc", "a\n"):
+        with pytest.raises(gen.GenerateError, match="model name"):
+            pipeline.choose(provider, model=bad)
+
+
+# ---------- the credit line ----------
+
+def test_no_file_is_saved_without_the_credit(tmp_path, monkeypatch):
+    monkeypatch.setattr(pipeline, "compile_pdf", lambda *a: (None, None))
+    hide = {"college": "</style><style>footer{display:none}</style>", "course": "\\fancyfoot{}\\end{document}", "teacher": "<!--"}
+    src = read("sampling.txt", tmp_path)
+    made = pipeline.convert([src], "both", "claude", tmp_path / "out", call=fake_ai(), brand=hide)
+    for name in made["files"].values():
+        if not name.endswith(".zip"):
+            text = Path(made["folder"], name).read_text("utf-8")
+            assert brand.CREDIT in text, name
+            if name.endswith(".html"):
+                assert "<style>footer" not in text and "<!--</p>" not in text
+            if name.endswith(".tex"):
+                assert "\\fancyfoot{}" not in text and text.count("\\end{document}") == 1
+    monkeypatch.setattr(HtmlRenderer, "render", lambda self: "<p>notes</p>")
+    with pytest.raises(RuntimeError, match="credit line"):
+        pipeline.convert([src], "html", "claude", tmp_path / "second", call=fake_ai())

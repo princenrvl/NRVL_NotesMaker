@@ -127,6 +127,7 @@ For `llama-server`, start it on port 8080 with a context length of 24576 or more
 
 1. **Upload:** drop files or choose them. Several files make one set of notes. Unreadable files show the reason.
 2. **Options:** choose **Notes** or **Solve a paper**. See [Solve a question paper](#solve-a-question-paper). Then choose Both, LaTeX or HTML, and the AI provider. Open **Your branding** to add your college, course, name and logo. They are saved on this computer and are not sent to the AI.
+   - **Model:** choose it in the list under the AI provider. Claude offers Sonnet (recommended), Opus, Haiku and Fable, always in the newest version. Codex and GitHub Copilot list the models that their command names. Your plan may not include all of them: if one is refused, the app says so, and you can choose another. For Microsoft Copilot, choose the model in Copilot itself.
    - **Add free images from the web** adds pictures from [Wikimedia Commons](https://commons.wikimedia.org). See [Free images](#free-images).
 3. **Generate:** progress shows how many parts are finished. Cancel stops the AI at once.
    - **Time taken** counts from Generate to the end, and separates the AI from making the files. It keeps your last five runs until you close the app, so you can compare models.
@@ -152,7 +153,7 @@ For `llama-server`, start it on port 8080 with a context length of 24576 or more
 
 **What is sent to the AI:** the text of your files. Speaker notes and image files are not sent.
 
-- Claude uses your Claude sign-in directly with the Sonnet model. Gateway and model settings in `~/.claude/settings.json` are ignored, because a gateway model can return placeholder text. Usage counts towards your Claude plan.
+- Claude uses your Claude sign-in directly with the model you choose. Gateway and model settings in `~/.claude/settings.json` are ignored, because a gateway model can return placeholder text. Usage counts towards your Claude plan.
 - Codex runs without your personal Codex settings, so it uses your ChatGPT sign-in directly.
 
 | Edition | Speaker notes | Quiz answers | Source references |
@@ -201,6 +202,8 @@ Choose **Solve a paper**, then select **Solve the paper**. Each question gets th
 The app finds questions that start with a number such as `Q1`, `Q.1`, `Question 1`, `1.` or `1)`. If it finds none, a warning asks you to check that every question is solved and that the student edition hides every solution.
 
 The student edition keeps the question, the idea and the real-world use, and leaves space for the answer. It hides the solution, the points to remember and the common mistakes. The solutions are written by the AI, not an official answer key. If the AI does not mark a solution clearly, the student edition hides everything except the question, and a warning names the question.
+
+**Created by NRVL Apps** is in every file and on every PDF page. Your branding does not replace it, and the app does not save a file without it.
 
 Anything the AI contributed is labelled **Added**. Unreadable source content is marked **[unclear]**. `coverage.txt` lists slides, pages or sections that the notes do not use, or use only partly. When an answer leaves out more than half of the words of any part, the app asks the AI once more.
 

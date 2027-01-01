@@ -8,6 +8,7 @@ from .tools import DATA
 
 FOLDER = DATA
 FIELDS = ("college", "course", "teacher")
+CREDIT = "Created by NRVL Apps"  # not a part of the branding: every file carries it, and signed() refuses one without it
 LOGO = "brand-logo.png"  # its name inside a notes folder's images
 
 
@@ -38,3 +39,10 @@ def save(values, image=None, remove_logo=False):
         (FOLDER / LOGO).unlink(missing_ok=True)
     clean = {k: " ".join(str(values.get(k, "")).split())[:120] for k in FIELDS}
     (FOLDER / "brand.json").write_text(json.dumps(clean, ensure_ascii=False), encoding="utf-8")
+
+
+def signed(text):
+    """The text of a finished file, only when the credit line is in it."""
+    if CREDIT not in text:
+        raise RuntimeError("The credit line is missing, so the file was not saved.")
+    return text

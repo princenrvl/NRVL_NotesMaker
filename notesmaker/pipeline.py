@@ -11,9 +11,9 @@ from functools import partial
 from pathlib import Path
 
 from . import edit, extras, make, paste, pictures, tools, web_ai
-from .brand import LOGO
+from .brand import LOGO, signed
 from .extract import ExtractError, extract
-from .generate import GLOSSARY, OLD_GLOSSARY, GenerateError, _call, generate, student_edition
+from .generate import GLOSSARY, OLD_GLOSSARY, MODEL, GenerateError, _call, generate, student_edition
 from .inline import MathBank
 from .render_html import HtmlRenderer
 from .render_latex import LatexRenderer
@@ -50,7 +50,11 @@ def new_folder(parent, title):
 def choose(provider, service="", model="", key="", note=None):
     """Extra arguments for convert(): claude, codex and copilot are commands; local and api answer over HTTP. note() gets what each call used."""
     if provider in ("claude", "codex", "copilot"):
-        return {"call": partial(_call, note=note)}
+        if model and not MODEL.fullmatch(model):
+            raise GenerateError("This model name cannot be used. Choose one from the list.")
+        call = partial(_call, note=note, model=model)
+        call.model = model  # parts that another model wrote are not reused
+        return {"call": call}
     if provider == "local":
         found = [m for m in web_ai.local_models() if model in ("", m["model"]) and service in ("", m["address"])]
         if not found:
@@ -92,7 +96,7 @@ def build(doc, formats, out_parent, image_dir, warnings=(), brand=None, logo=Non
             else:
                 text = HtmlRenderer(d, bank, edition, folder / "images").render()
             path = folder / f"notes-{edition}.{fmt}"
-            path.write_text(text, encoding="utf-8")
+            path.write_text(signed(text), encoding="utf-8")
             files[f"{edition}.{fmt}"] = path.name
     aids = {"cards.txt": extras.anki(doc, bank) if extras.cards(doc) or extras.quizzes(doc) else None}
     if "html" in formats:
@@ -104,7 +108,7 @@ def build(doc, formats, out_parent, image_dir, warnings=(), brand=None, logo=Non
         if text:
             kind, _, ending = key.partition(".")
             path = folder / f"{AIDS[kind]}-student.{ending}"
-            path.write_text(text, encoding="utf-8")
+            path.write_text(signed(text), encoding="utf-8")
             files[key] = path.name
     if lost:
         warnings.append("LaTeX cannot print these characters, so their codes are shown instead: " + " ".join(sorted(lost)[:20]))
@@ -212,7 +216,7 @@ def make_extra(result, kind, data, provider="claude", progress=lambda message, f
     files = {k: v for k, v in result["files"].items() if not k.startswith(kind + "-")}
     for (edition, ending), text in texts.items():
         name = MADE[f"{kind}-{edition}"].format(n)
-        (folder / f"{name}.{ending}").write_text(text, encoding="utf-8")
+        (folder / f"{name}.{ending}").write_text(signed(text), encoding="utf-8")
         files[f"{kind}-{edition}.{ending}"] = f"{name}.{ending}"
     for edition, (pdf, problem) in compile_all(folder, {e: MADE[f"{kind}-{e}"].format(n) for e, ending in texts if ending == "tex"}).items():
         if pdf:

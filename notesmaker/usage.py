@@ -48,11 +48,11 @@ def claude(reply):
             **_fields(input=sum(tokens), cached=tokens[1], output=u.get("output_tokens"), thinking=_part(u, "output_tokens_details", "thinking_tokens"), cost=reply.get("total_cost_usd"))}
 
 
-def codex(events):
-    """Codex does not name its model here. Its input already includes the cached tokens."""
+def codex(events, model=""):
+    """Codex does not name its model here, so this is the one that was asked for. Its input already includes the cached tokens."""
     done = [e["usage"] for e in events if e.get("type") == "turn.completed" and isinstance(e.get("usage"), dict)]
     u = done[-1] if done else {}
-    return {"model": "Codex default model", **_fields(input=u.get("input_tokens"), cached=u.get("cached_input_tokens"), output=u.get("output_tokens"), thinking=u.get("reasoning_output_tokens"))}
+    return {"model": model or "Codex default model", **_fields(input=u.get("input_tokens"), cached=u.get("cached_input_tokens"), output=u.get("output_tokens"), thinking=u.get("reasoning_output_tokens"))}
 
 
 def copilot(report):

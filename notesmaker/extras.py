@@ -99,7 +99,7 @@ def anki(doc, bank):
     # Text is already escaped, so any " left belongs to an HTML attribute; Anki would read it as a quoted field.
     field = lambda t: re.sub(r"\s+", " ", t).replace('"', "'").replace("#", "&#35;", 1 if t.startswith("#") else 0)
     deck = " ".join(re.sub(r"\\\(|\\\)|\*\*|`|::", " ", doc["title"]).split())
-    return f"#separator:tab\n#html:true\n#deck:{deck}\n" + "".join(f"{field(f)}\t{field(b)}\n" for f, b in rows)
+    return f"#separator:tab\n#html:true\n#deck:{deck}\n# Created by NRVL Apps\n" + "".join(f"{field(f)}\t{field(b)}\n" for f, b in rows)
 
 
 def _page(name, doc, r, values):

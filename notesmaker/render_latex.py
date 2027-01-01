@@ -167,6 +167,8 @@ PREAMBLE = r"""% Made with NRVL_NotesMaker. Compile with pdfLaTeX (twice, so the
 \pagestyle{fancy}
 \fancyhf{}
 \fancyfoot[C]{\thepage}
+\fancyfoot[R]{\footnotesize\sffamily\textcolor{quiet}{Created by NRVL Apps}}
+\hypersetup{pdfcreator={Created by NRVL Apps}}
 \newtcolorbox{selfcheck}[2][]{closed,colback=white,colframe=mid,boxrule=0.6pt,arc=5pt,
   title style={left color=mid!16,right color=dusk!16},coltitle=black,fonttitle=\bfseries\sffamily\small,title={#2},#1}
 \newcommand{\added}{\textnormal{\footnotesize\fcolorbox{accent}{white}{\textcolor{accent}{Added}}}}

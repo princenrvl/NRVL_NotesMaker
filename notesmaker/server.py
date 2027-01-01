@@ -19,7 +19,7 @@ from werkzeug.serving import make_server
 
 from . import brand, paste, signin, tools, update, web_ai
 from .extract import ExtractError
-from .generate import Cancelled, GenerateError, make_chunks
+from .generate import Cancelled, GenerateError, make_chunks, models
 from .pipeline import OUTPUTS, PROVIDERS, change, choose, convert, extract_all, library, load_notes, make_extra, reopen, zip_all
 from .usage import Usage
 
@@ -191,6 +191,8 @@ def api_extract():
 def api_models():
     data = request.get_json(force=True)
     try:
+        if data.get("provider") in ("claude", "codex", "copilot"):
+            return jsonify(models=models(data["provider"]))
         if data.get("provider") == "local":
             return jsonify(models=web_ai.local_models())
         return jsonify(models=[{"model": m} for m in web_ai.models(str(data.get("service") or ""), str(data.get("key") or ""))])

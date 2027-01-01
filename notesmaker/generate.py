@@ -252,28 +252,50 @@ def read_json(text):
         raise GenerateError("The model returned an incomplete answer. Try again, or choose a larger model.") from None
 
 
-def command(provider, tmp, schema=SCHEMA, count=True):
+CLAUDE = [{"model": "sonnet", "name": "Sonnet (recommended)"}, {"model": "opus", "name": "Opus"}, {"model": "haiku", "name": "Haiku"}, {"model": "fable", "name": "Fable"}]  # these names always mean the newest version
+
+
+def models(provider):
+    """[{"model", "name"}] that a command on this computer offers. The first one is used unless the user chooses. Model "" means its own default."""
+    if provider == "claude":
+        return CLAUDE
+    exe, found = tools.find(provider), []
+    if exe:
+        try:
+            res = subprocess.run([exe, *(["debug", "models"] if provider == "codex" else ["help", "config"])], stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
+                                 cwd=tempfile.gettempdir(), env=tools.child_env(), **tools.QUIET).stdout.decode("utf-8", "replace")
+            if provider == "codex":
+                found = [(m["slug"], m.get("display_name") or m["slug"]) for m in json.loads(res)["models"] if m.get("visibility") == "list"]
+            else:  # the lines below `model` in its help
+                listed = re.search(r"^ *`model`:.*\n((?: +- \".+\"\s*\n)+)", res, re.M)
+                found = [(m, m) for m in re.findall(r'"(.+)"', listed[1])] if listed else []
+        except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
+            pass  # an older version cannot list its models; its default still works
+    return [{"model": "", "name": "Default model" if found else "Default model (no list available)"}] + [{"model": m, "name": str(n)} for m, n in found if MODEL.fullmatch(str(m))]
+
+
+def command(provider, tmp, schema=SCHEMA, count=True, model=""):
     exe = tools.find(provider)
     if not exe:
         raise GenerateError(f"The {provider} command was not found on this computer. Install it and sign in, or choose another AI provider.")
     if provider == "copilot":  # no tools at all: it must not read files or run commands
-        return [exe, "--silent", "--no-color", "--no-custom-instructions", "--disable-builtin-mcps", "--no-ask-user", "--no-auto-update",
+        return [exe, "--silent", "--no-color", "--no-custom-instructions", "--disable-builtin-mcps", "--no-ask-user", "--no-auto-update", *(["--model", model] if model else []),
                 *(["--usage-output-file", str(Path(tmp, "usage.json"))] if count else []), "--available-tools", "none"]
     if provider == "claude":
         # safe-mode keeps personal hooks and plugins from changing the notes; no tools are available.
         # No settings files: a gateway or model set there can answer with placeholder text. This uses the Claude sign-in directly.
-        return [exe, "-p", "--safe-mode", "--setting-sources", "", "--model", "sonnet", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
+        return [exe, "-p", "--safe-mode", "--setting-sources", "", "--model", model or CLAUDE[0]["model"], "--tools", "", "--strict-mcp-config", "--no-session-persistence",
                 "--output-format", "json", *([] if _in_prompt(provider, exe) else ["--json-schema", json.dumps(schema)])]
     Path(tmp, "schema.json").write_text(json.dumps(schema))
-    return [exe, "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-s", "read-only",
+    return [exe, "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-s", "read-only", *(["-m", model] if model else []),
             "--color", "never", "-C", tmp, "--output-schema", str(Path(tmp, "schema.json")), "-o", str(Path(tmp, "answer.json")), "-"]
 
 
-def _call(provider, prompt, cancel, tick, schema=SCHEMA, note=None, count=True):
+def _call(provider, prompt, cancel, tick, schema=SCHEMA, note=None, count=True, model=""):
     """note(model=, input=, output=, ...) gets what the call used, also when its answer cannot be used."""
     asked = prompt
     with tempfile.TemporaryDirectory(prefix="notesmaker-") as tmp:
-        cmd = command(provider, tmp, schema, count)
+        cmd = command(provider, tmp, schema, count, model)
         told = _in_prompt(provider, cmd[0])
         if told:
             prompt += "\nReply with one JSON object only, in this JSON Schema. Write each backslash inside a string as two:\n" + json.dumps(schema)
@@ -295,10 +317,10 @@ def _call(provider, prompt, cancel, tick, schema=SCHEMA, note=None, count=True):
         out = Path(tmp, "out").read_text("utf-8", "replace")
         err = Path(tmp, "err").read_text("utf-8", "replace")
         if provider == "copilot" and count and proc.returncode and "usage-output-file" in err + out:  # an older version without this option
-            return _call(provider, asked, cancel, tick, schema, note, False)
+            return _call(provider, asked, cancel, tick, schema, note, False, model)
         events = _lines(out) if provider == "codex" else []
         if note:
-            read = {"claude": lambda: usage.claude(_json(out)), "codex": lambda: usage.codex(events),
+            read = {"claude": lambda: usage.claude(_json(out)), "codex": lambda: usage.codex(events, model),
                     "copilot": lambda: usage.copilot(_json(Path(tmp, "usage.json").read_text("utf-8")) if Path(tmp, "usage.json").is_file() else {})}[provider]()
             if read.get("output") or not proc.returncode:  # a call that never reached the AI is not counted
                 note(**read, seconds=time.monotonic() - start)
@@ -363,6 +385,8 @@ def _explain(provider, detail):
         return f"{provider} is not signed in. Open Terminal, run `{provider}`, sign in, then try again."
     if any(s in low for s in ("usage limit", "rate limit", "limit reached", "hit your limit", "429", "quota")):
         return f"{provider} says a usage limit was reached. Wait for it to reset or choose another AI provider."
+    if "model" in low and any(s in low for s in ("not available", "not supported", "not exist", "not have access", "not found", "invalid model", "unknown model")):
+        return f"{provider} cannot use this model with your account or version. Choose another model. It said: " + "\n".join(detail.splitlines()[-4:])[-400:]
     if any(s in low for s in ("could not resolve", "network", "connection", "unable to connect", "enotfound", "stream disconnected")):
         return f"{provider} could not reach its server. Check the internet connection and try again."
     return f"{provider} stopped with an error: " + ("\n".join(detail.splitlines()[-4:])[-600:] or "no details were given.")
@@ -472,6 +496,7 @@ def kept(text, sections):
 
 
 GLOSSARY, OLD_GLOSSARY = "Word and symbol bank", "Key terms and symbols"  # title of the section that assemble() adds, and its name up to 2.3
+MODEL = re.compile(r"[A-Za-z0-9][\w.:/-]*", re.A)  # a name that cannot be read as an option or as shell code
 THIN = 0.5    # below this, ask once more and report the part as partly used
 EMPTY = 0.2   # below this for a whole call, the answer is not usable notes
 

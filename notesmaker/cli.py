@@ -19,7 +19,7 @@ def main(argv=None):
     ap.add_argument("--output", choices=OUTPUTS, default="both")
     ap.add_argument("--provider", choices=[p for p in PROVIDERS if p != "paste"], default="claude", help="AI to use; file content is sent to it")
     ap.add_argument("--service", default="", help="for --provider api: gemini, groq, openrouter, or an https address. The key is read from NOTESMAKER_API_KEY")
-    ap.add_argument("--model", default="", help="for --provider api or local: the model name")
+    ap.add_argument("--model", default="", help="the model name, for example opus with claude (default: sonnet for claude, the default of codex or copilot)")
     ap.add_argument("--solve", action="store_true", help="the files are question papers: solve each question step by step")
     ap.add_argument("--images", action="store_true", help="add public domain and CC0 images; search words are sent to Wikimedia Commons or Openverse")
     ap.add_argument("--out", default=".", help="folder to create the notes folder in (default: current folder)")
